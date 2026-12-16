@@ -242,7 +242,7 @@ def prueba_pwa():
 
     with open(os.path.join(web, "app.js"), encoding="utf-8") as f:
         js = f.read()
-    chequear("el JS registra el service worker", "/sw.js" in js)
+    chequear("el JS registra el service worker", "sw.js" in js)
     chequear("el JS sabe compartir por WhatsApp", "wa.me" in js)
 
 
@@ -276,6 +276,66 @@ def prueba_util():
              abs(util.direccion_relativa(225, config.RUMBO_AGUA) + 1) < 1e-6)
 
 
+def prueba_estatico():
+    """La app tiene que andar también publicada como sitio estático.
+
+    GitHub Pages la sirve en una subcarpeta (/Pesca/), así que ninguna ruta
+    puede ser absoluta y los datos salen de datos.json, no de /api/datos.
+    """
+    print("Modo publicado (GitHub Pages)")
+    web = config.DIR_WEB
+
+    with open(os.path.join(web, "manifest.webmanifest"), encoding="utf-8") as f:
+        manifiesto = json.load(f)
+    chequear("el manifest usa start_url relativo",
+             manifiesto.get("start_url") in (".", "./"))
+    chequear("el manifest usa scope relativo",
+             manifiesto.get("scope") in (".", "./"))
+    chequear("los íconos del manifest son relativos",
+             all(not i["src"].startswith("/") for i in manifiesto.get("icons", [])))
+
+    with open(os.path.join(web, "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    absolutas = re.findall(r'(?:href|src)="(/[^"]*)"', html)
+    chequear("el HTML no tiene rutas absolutas", not absolutas, ", ".join(absolutas))
+
+    with open(os.path.join(web, "app.js"), encoding="utf-8") as f:
+        js = f.read()
+    chequear("la app pide los datos con ruta relativa",
+             'fetch("api/datos"' in js)
+    chequear("la app sabe caer en datos.json", '"datos.json"' in js)
+    chequear("la app guarda una copia local", "localStorage" in js)
+
+    with open(os.path.join(web, "sw.js"), encoding="utf-8") as f:
+        sw = f.read()
+    chequear("el service worker resuelve su base", "location.href" in sw)
+    chequear("el service worker conoce datos.json", "datos.json" in sw)
+
+    ruta_workflow = os.path.join(config.RAIZ, ".github", "workflows", "datos.yml")
+    chequear("existe la tarea automática", os.path.isfile(ruta_workflow))
+    if os.path.isfile(ruta_workflow):
+        with open(ruta_workflow, encoding="utf-8") as f:
+            flujo = f.read()
+        chequear("la tarea corre cada 30 minutos", "*/30 * * * *" in flujo)
+        chequear("la tarea arma datos.json", "construir_datos.py" in flujo)
+        chequear("la tarea puede escribir en el repo", "contents: write" in flujo)
+
+    chequear("existe el generador de datos",
+             os.path.isfile(os.path.join(config.RAIZ, "herramientas",
+                                         "construir_datos.py")))
+
+    ruta_datos = os.path.join(web, "datos.json")
+    chequear("hay datos publicados", os.path.isfile(ruta_datos))
+    if os.path.isfile(ruta_datos):
+        with open(ruta_datos, encoding="utf-8") as f:
+            datos = json.load(f)
+        for clave in ("ahora", "clima", "marea", "luna", "pique", "notas",
+                      "generado"):
+            chequear("los datos traen %s" % clave, clave in datos)
+        chequear("los datos traen días de marea",
+                 bool((datos.get("marea") or {}).get("dias")))
+
+
 def main():
     print("Pruebas del tablero de pesca\n")
     prueba_astronomia()
@@ -284,6 +344,7 @@ def main():
     prueba_especies()
     prueba_dias()
     prueba_pwa()
+    prueba_estatico()
     prueba_notas()
     prueba_util()
     print("")

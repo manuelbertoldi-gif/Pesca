@@ -1,5 +1,6 @@
 /* Prueba del service worker con un entorno simulado.
-   Verifica el precacheo y el respaldo sin conexión. Se corre con:
+   Verifica el precacheo, el respaldo sin conexión y la caída al archivo
+   estático cuando no hay servidor (GitHub Pages). Se corre con:
        node herramientas/prueba_sw.js
 */
 
@@ -8,7 +9,10 @@ const path = require("path");
 const vm = require("vm");
 
 const RAIZ = path.join(__dirname, "..");
-const codigo = fs.readFileSync(path.join(RAIZ, "web", "sw.js"), "utf8");
+const codigo = fs.readFileSync(path.join(RAIZ, "docs", "sw.js"), "utf8");
+
+const ORIGEN = "http://local";
+const BASE = ORIGEN + "/";
 
 let fallas = 0;
 function chequear(nombre, cond, detalle) {
@@ -31,7 +35,7 @@ function nuevoEntorno(opciones = {}) {
       const mapa = almacenes.get(nombre);
       return {
         async add(url) {
-          const r = await red(new Request("http://local" + url));
+          const r = await red(new Request(url));
           if (!r || !r.ok) throw new Error("no se pudo " + url);
           mapa.set(url, r);
         },
@@ -40,7 +44,7 @@ function nuevoEntorno(opciones = {}) {
         },
         async match(clave) {
           const k = typeof clave === "string" ? clave : clave.url;
-          return mapa.get(k) || mapa.get(k.replace("http://local", "")) || undefined;
+          return mapa.get(k);
         },
       };
     },
@@ -49,7 +53,7 @@ function nuevoEntorno(opciones = {}) {
   };
 
   const self = {
-    location: { origin: "http://local" },
+    location: { origin: ORIGEN, href: ORIGEN + "/sw.js" },
     addEventListener(tipo, fn) { manejadores[tipo] = fn; },
     skipWaiting: async () => {},
     clients: { claim: async () => {} },
@@ -74,6 +78,11 @@ function disparar(manejadores, tipo, evento) {
   return promesa;
 }
 
+function cacheDe(almacenes, parte) {
+  const nombre = [...almacenes.keys()].find((n) => n.includes(parte));
+  return nombre ? almacenes.get(nombre) : null;
+}
+
 async function main() {
   console.log("Service worker: precacheo y modo sin conexión\n");
 
@@ -83,21 +92,19 @@ async function main() {
       red: async () => new Response("ok", { status: 200 }),
     });
     await disparar(manejadores, "install", {});
-    const nombres = [...almacenes.keys()];
-    const estatico = almacenes.get(nombres.find((n) => n.includes("estatico")));
-    chequear("crea el cache estático", !!estatico, nombres.join(","));
-    chequear("guarda index.html", estatico.has("/index.html"));
+    const estatico = cacheDe(almacenes, "estatico");
+    chequear("crea el cache estático", !!estatico);
+    chequear("guarda index.html", estatico.has(BASE + "index.html"));
     chequear("guarda app.js y estilos",
-             estatico.has("/app.js") && estatico.has("/estilos.css"));
-    chequear("guarda el manifest",
-             estatico.has("/manifest.webmanifest"));
+             estatico.has(BASE + "app.js") && estatico.has(BASE + "estilos.css"));
+    chequear("guarda el manifest", estatico.has(BASE + "manifest.webmanifest"));
   }
 
   // 2. Sin red y sin nada guardado: responde 503 con JSON
   {
     const { manejadores } = nuevoEntorno();
     const respuesta = await disparar(manejadores, "fetch", {
-      request: new Request("http://local/api/datos"),
+      request: new Request(BASE + "api/datos"),
     });
     chequear("sin datos guardados devuelve 503", respuesta.status === 503,
              String(respuesta.status));
@@ -111,71 +118,32 @@ async function main() {
       red: async () => { pedidos++; return new Response(cuerpo, { status: 200 }); },
     });
     const r1 = await disparar(manejadores, "fetch", {
-      request: new Request("http://local/api/datos?especie=mixto"),
+      request: new Request(BASE + "api/datos?especie=mixto"),
     });
     chequear("con red devuelve el dato", r1.status === 200);
     chequear("con red no marca cache", !r1.headers.get("X-Tablero-Cache"));
-
-    // 4. Se corta la red: tiene que salir lo último guardado
-    const { manejadores: m2 } = (() => {
-      const entorno = nuevoEntorno();
-      return entorno;
-    })();
-    const r2 = await disparar(m2, "fetch", {
-      request: new Request("http://local/api/datos"),
-    });
-    chequear("sin red responde 503 (no había nada)", r2.status === 503);
     chequear("se hizo un solo pedido de red", pedidos === 1, String(pedidos));
   }
 
-  // 5. El respaldo real: mismo cache, red caída
+  // 4. El respaldo real: misma sesión, se corta la red
   {
-    const almacenes = new Map();
     const cuerpo = JSON.stringify({ pique: { ahora: { puntaje: 70 } } });
     let hayRed = true;
-    const manejadores = {};
-    const caches = {
-      async open(n) {
-        if (!almacenes.has(n)) almacenes.set(n, new Map());
-        const mapa = almacenes.get(n);
-        return {
-          async add() {},
-          async put(clave, r) {
-            mapa.set(typeof clave === "string" ? clave : clave.url, r);
-          },
-          async match(clave) {
-            const k = typeof clave === "string" ? clave : clave.url;
-            return mapa.get(k);
-          },
-        };
+    const { manejadores } = nuevoEntorno({
+      red: async () => {
+        if (!hayRed) throw new Error("sin red");
+        return new Response(cuerpo, { status: 200 });
       },
-      async keys() { return [...almacenes.keys()]; },
-      async delete(n) { return almacenes.delete(n); },
-    };
-    const red = async () => {
-      if (!hayRed) throw new Error("sin red");
-      return new Response(cuerpo, { status: 200 });
-    };
-    const self = {
-      location: { origin: "http://local" },
-      addEventListener(t, f) { manejadores[t] = f; },
-      skipWaiting: async () => {},
-      clients: { claim: async () => {} },
-    };
-    const contexto = { self, caches, fetch: red, Response, Request, URL,
-                        console, Promise, JSON, setTimeout };
-    vm.createContext(contexto);
-    vm.runInContext(codigo, contexto);
-
+    });
     await disparar(manejadores, "install", {});
     const r1 = await disparar(manejadores, "fetch", {
-      request: new Request("http://local/api/datos"),
+      request: new Request(BASE + "api/datos"),
     });
     chequear("primera visita con red", r1.status === 200);
 
     hayRed = false;
     const r2 = await disparar(manejadores, "fetch", {
-      request: new Request("http://local/api/datos?especie=corvina"),
+      request: new Request(BASE + "api/datos?especie=corvina"),
     });
     chequear("con la red caída igual responde", r2.status === 200);
     chequear("marca que viene del cache",
@@ -185,21 +153,51 @@ async function main() {
              datos.pique.ahora.puntaje === 70);
   }
 
+  // 5. Sin servidor (GitHub Pages): el pedido a api/datos cae en datos.json
+  {
+    const cuerpo = JSON.stringify({ pique: { ahora: { puntaje: 55 } } });
+    const pedidos = [];
+    const { manejadores } = nuevoEntorno({
+      red: async (req) => {
+        const url = typeof req === "string" ? req : req.url;
+        pedidos.push(url);
+        if (url.indexOf("/api/datos") !== -1) {
+          return new Response("no existe", { status: 404 });
+        }
+        if (url.indexOf("datos.json") !== -1) {
+          return new Response(cuerpo, { status: 200 });
+        }
+        return new Response("ok", { status: 200 });
+      },
+    });
+    await disparar(manejadores, "install", {});
+    const r = await disparar(manejadores, "fetch", {
+      request: new Request(BASE + "api/datos"),
+    });
+    chequear("sin servidor usa datos.json", r.status === 200);
+    const datos = await r.json();
+    chequear("y devuelve el contenido estático", datos.pique.ahora.puntaje === 55);
+    chequear("probó primero el servidor",
+             pedidos.some((u) => u.indexOf("/api/datos") !== -1), pedidos.join(","));
+    chequear("y después el archivo",
+             pedidos.some((u) => u.indexOf("datos.json") !== -1), pedidos.join(","));
+  }
+
   // 6. Navegación sin red: devuelve el index guardado
   {
-    const { manejadores, almacenes } = nuevoEntorno({
+    const { manejadores } = nuevoEntorno({
       red: async () => new Response("<h1>hola</h1>", { status: 200 }),
     });
     await disparar(manejadores, "install", {});
     // Node no deja construir un Request con mode "navigate": lo simulamos
-    const req = { url: "http://local/", method: "GET", mode: "navigate" };
+    const req = { url: BASE, method: "GET", mode: "navigate" };
     const r = await disparar(manejadores, "fetch", { request: req });
     chequear("navegación sin red devuelve el index", r.status === 200);
   }
 
   // 7. Al activarse guarda el tablero, para que la primera visita ya sirva
   {
-    let pedidos = [];
+    const pedidos = [];
     const { manejadores, almacenes } = nuevoEntorno({
       red: async (req) => {
         pedidos.push(typeof req === "string" ? req : req.url);
@@ -208,10 +206,23 @@ async function main() {
     });
     await disparar(manejadores, "install", {});
     await disparar(manejadores, "activate", {});
-    const datos = almacenes.get("pesca-v1-datos");
-    chequear("al activarse pide el tablero", pedidos.some((u) => u.endsWith("/api/datos")),
+    const datos = cacheDe(almacenes, "datos");
+    chequear("al activarse pide el tablero",
+             pedidos.some((u) => u.indexOf("/api/datos") !== -1),
              pedidos.join(","));
-    chequear("y lo deja guardado", !!datos && datos.has("/api/ultimo"));
+    chequear("y lo deja guardado", !!datos && datos.has(BASE + "__ultimo"));
+  }
+
+  // 8. Las claves del cache quedan absolutas (sirven en subcarpeta)
+  {
+    const { manejadores, almacenes } = nuevoEntorno({
+      red: async () => new Response("ok", { status: 200 }),
+    });
+    await disparar(manejadores, "install", {});
+    const estatico = cacheDe(almacenes, "estatico");
+    chequear("las claves del cache son absolutas",
+             [...estatico.keys()].every((k) => k.startsWith("http://")),
+             [...estatico.keys()].slice(0, 2).join(","));
   }
 
   console.log("");

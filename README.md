@@ -77,76 +77,78 @@ Lo que se comparte es el **link**.
 ## Publicarlo para que ande en cualquier Android
 
 **El requisito:** el navegador solo deja instalar una app web si la dirección
-es **HTTPS**. Por `http://192.168.x.x:8765` el tablero anda, pero no se
-instala y no funciona sin señal. Para eso hay que publicarlo, y el camino más
-simple y gratis es **Render**.
+es **HTTPS**. Por `http://192.168.x.x:8765` el tablero anda, pero solo con la
+Mac prendida y en la misma red: no se instala y no funciona con datos móviles.
 
-### Paso a paso (una sola vez, ~10 minutos)
+Para que ande **en cualquier red, siempre, sin depender de tu Mac**, hay que
+publicarlo. El camino que no pide cuentas nuevas ni servidor es **GitHub
+Pages**: la app queda como sitio estático y una tarea automática de GitHub
+actualiza los datos cada 30 minutos.
 
-1. **Creá una cuenta de GitHub** en <https://github.com/signup> si no tenés.
-2. **Creá un repositorio vacío** en <https://github.com/new>:
-   nombre `pesca-berisso`, privado o público, sin README.
-3. **Subí el proyecto.** Desde la carpeta del tablero:
+### Paso a paso (una sola vez)
 
+1. **El repositorio tiene que ser público.** GitHub Pages gratis solo publica
+   desde repositorios públicos.
+   *Settings → General → bajá hasta "Danger Zone" → Change visibility →
+   Make public*. No hay nada sensible en el proyecto: son solo los datos de
+   pesca y el código.
+
+2. **Subí los cambios** (si no lo hiciste):
    ```sh
-   ./publicar.sh
+   cd ~/Documents/Pesca
+   git push
    ```
 
-   El script inicializa el repo, hace el commit y te dice el comando exacto
-   para conectarlo con tu repositorio. Lo corrés, pegás esa línea, y lo volvés
-   a correr para que suba el código.
+3. **Activá Pages.** *Settings → Pages → Source: "Deploy from a branch" →
+   Branch: `main` → carpeta `/docs` → Save*.
 
-4. **Creá el servicio en Render.** Entrá a
-   <https://dashboard.render.com/blueprints> con la cuenta de GitHub
-   (podés registrarte con GitHub, es gratis) → **New Blueprint Instance** →
-   elegí el repo `pesca-berisso` → **Apply**.
-
-   No hay que configurar nada: Render lee el `render.yaml` que ya está en el
-   proyecto y compila el `Dockerfile`.
-
-5. **Esperá unos minutos** y te queda una dirección tipo:
+4. Esperá un minuto. Tu dirección queda:
 
    ```
-   https://pesca-berisso.onrender.com
+   https://TU-USUARIO.github.io/Pesca/
    ```
 
-Esa es la dirección que mandás por WhatsApp.
+### Qué hace la tarea automática
+
+`.github/workflows/datos.yml` corre cada 30 minutos (y también cuando subís
+código): baja clima, mareas y notas con el mismo Python de siempre, y deja el
+resultado en `docs/datos.json`, que es lo que lee la app.
+
+- Se puede correr a mano: pestaña **Actions** → *Actualizar datos* →
+  **Run workflow**.
+- Si el repositorio pasa 60 días sin actividad, GitHub pausa las tareas
+  programadas. Como la tarea deja un commit cada 30 minutos, no se pausa sola.
 
 ### Cómo lo instalan tus amigos en Android
 
 1. Abren el link en **Chrome**.
-2. Tocan **Instalar** en la barra del tablero (o el menú ⋮ → «Instalar
-   aplicación» / «Agregar a pantalla de inicio»).
-3. Queda el ícono en el escritorio. Abre a pantalla completa, sin barra del
-   navegador, y **anda sin señal** con los últimos datos.
+2. Tocan **Instalar** (o menú ⋮ → *Instalar aplicación*).
+3. Queda el ícono en el escritorio: pantalla completa, sin barra del navegador
+   y **funciona sin señal** con los últimos datos guardados.
 
-En iPhone es parecido, pero tiene que ser **Safari**: Compartir → «Agregar a
-pantalla de inicio».
+En iPhone igual, pero desde **Safari**: Compartir → *Agregar a pantalla de
+inicio*.
 
-### Lo que tenés que saber del plan gratis
+### Lo que tenés que saber
 
-- **Se duerme a los 15 minutos sin visitas.** La primera visita del día tarda
-  unos 30 segundos en despertarlo; el tablero avisa «Despertando el
-  servidor…». Después va normal.
-- **Los pesos que ajustes no se guardan** entre reinicios: el disco es
-  efímero. Los valores por defecto del código sí quedan.
-- **Si el sitio de mareas bloquea la IP de Render**, vas a ver el aviso en la
-  cinta pero el resto del tablero sigue andando.
-- 750 horas por mes gratis: entra de sobra.
+- **Los datos tienen hasta ~30 minutos de antigüedad.** Para viento, marea y
+  luna es indistinto; si querés el dato al instante, usá el servidor local.
+- **El botón "Actualizar" no cambia el clima**: vuelve a leer el mismo archivo
+  hasta que la tarea lo regenere.
+- **Los pesos del modelo no se pueden guardar** en la versión publicada (no hay
+  servidor que los reciba). Se cambian en el código.
 
 ### Alternativas
 
-- **Sin cuentas, para probar con amigos un fin de semana:** un túnel.
-
+- **Servidor propio en Render** (datos al instante, pero la instancia gratis
+  duerme a los 15 minutos): el `render.yaml` ya está en el proyecto. Entrá a
+  <https://dashboard.render.com/blueprints> → *New Blueprint Instance* →
+  elegí el repo → *Apply*.
+- **Túnel, para probar un rato sin publicar**:
   ```sh
   ssh -R 80:localhost:8765 nokey@localhost.run
   ```
-
-  Te da una dirección `https://…` temporal. Sirve para instalar y probar, pero
-  muere cuando cerrás la terminal o apagás la Mac.
-
-- **Fly.io** (no duerme, pide tarjeta): ya está el `fly.toml`, cambiás el
-  nombre de la app y corrés `fly launch --no-deploy` y `fly deploy`.
+  Da una dirección `https://…` temporal que sirve mientras la Mac esté prendida.
 
 ## Qué muestra
 
@@ -293,7 +295,7 @@ Pesca/
 │   ├── notas.py            RSS de noticias con filtro de relevancia
 │   ├── pique.py            el modelo de puntaje
 │   └── servicio.py         arma el paquete que consume el tablero
-├── web/
+├── docs/
 │   ├── index.html          estructura del tablero
 │   ├── estilos.css         estilos
 │   ├── app.js              lógica de la interfaz
@@ -303,6 +305,7 @@ Pesca/
 ├── herramientas/
 │   ├── iconos.py           genera los íconos (necesita Pillow, una sola vez)
 │   └── prueba_sw.js        prueba del service worker (node)
+├── construir_datos.py      arma docs/datos.json (lo usa GitHub Actions)
 ├── Dockerfile              imagen para publicarlo
 ├── render.yaml             despliegue en Render (lo lee el Blueprint)
 ├── publicar.sh             prepara el repo y te guía para publicar

@@ -1,121 +1,94 @@
 # Cómo publicarlo, paso a paso
 
-Esto se hace **una sola vez** y después el tablero queda andando solo, con una
-dirección de internet que podés mandar por WhatsApp.
+Una sola vez. Después la app queda andando sola, en una dirección fija que
+podés mandar por WhatsApp y que funciona en cualquier Android, con wifi o con
+datos móviles.
 
-**Qué necesitás:** esta compu, conexión a internet y 15 minutos. No hace falta
-saber programar ni usar la terminal.
-
----
-
-## Antes que nada: por qué hay que hacer esto
-
-El tablero hoy vive en tu compu. Para que un amigo lo abra desde su casa, tiene
-que estar en internet. Y para que el celular lo deje **instalar como app**,
-tiene que estar en internet *con candado* (dirección que empieza con `https`).
-
-Hay un servicio, **Render**, que lo aloja gratis y le pone ese candado. Para
-darle el código, Render lo lee de **GitHub**, que es una especie de Google Drive
-para código. Por eso son dos cuentas. Las dos son gratis y se crean en dos
-minutos.
+**Qué necesitás:** la cuenta de GitHub que ya creaste. Nada más. No hace falta
+tarjeta, ni servidor, ni tener la Mac prendida.
 
 ---
 
-## Paso 1 · Cuenta de GitHub
+## Por qué este camino
 
-1. Entrá a **https://github.com/signup**
-2. Poné tu email, una contraseña y un nombre de usuario (por ejemplo
-   `manuelbertoldi`). Ese nombre va a quedar en la dirección del proyecto, así
-   que elegí uno que no te moleste.
-3. Te va a mandar un código por mail para confirmar. Lo pegás y listo.
+GitHub puede publicar el tablero como sitio web y, además, ejecutar una tarea
+automática cada 30 minutos que baja los datos de clima, mareas y noticias y los
+deja actualizados. Así la app no necesita ningún servidor: es un archivo que se
+regenera solo.
 
-> Si ya tenés cuenta de GitHub, salteá este paso.
+La contra es que los datos pueden tener hasta media hora de antigüedad. Para
+viento, marea y luna da igual.
 
 ---
 
-## Paso 2 · Subir el proyecto
+## Paso 1 · Hacer público el repositorio
 
-Elegí **una** de las dos formas.
+GitHub Pages gratis solo publica desde repositorios públicos.
 
-### Forma A · Con GitHub Desktop (la más fácil)
+1. Entrá a **https://github.com/manuelbertoldi-gif/Pesca**
+2. **Settings** (arriba a la derecha)
+3. Bajá hasta el final, a la caja roja **Danger Zone**
+4. **Change visibility** → **Change to public** → escribí el nombre del repo
+   para confirmar
 
-1. Bajate la app gratis: **https://desktop.github.com** → instalala y abrila.
-2. Arriba a la izquierda: **File** → **Add Local Repository…**
-3. Tocá **Choose…** y elegí la carpeta del proyecto: `Documents/Pesca`
-   (la que tiene adentro `servidor.py` y la carpeta `web`).
-4. Te va a decir que no es un repositorio y te ofrece crearlo: tocá
-   **create a repository** / **Create Repository**.
-5. Arriba a la derecha aparece **Publish repository**. Tocalo.
-6. Nombre: `pesca-berisso`. Si querés que sea privado, dejá tildado
-   *Keep this code private* (Render igual lo puede leer, te va a pedir
-   permiso después).
-7. **Publish repository**. Esperá unos segundos.
+No hay nada privado en el proyecto: es el código del tablero y los datos de
+pesca.
 
-Listo, el código está en GitHub.
+---
 
-### Forma B · Con la terminal
+## Paso 2 · Subir los cambios
+
+En **Terminal**:
 
 ```sh
 cd ~/Documents/Pesca
-./publicar.sh
+git push
 ```
 
-El script te va a decir el comando exacto para conectar el repositorio. Lo
-pegás, corrés `./publicar.sh` otra vez y sube solo.
-
-### Forma C · Arrastrando archivos en la web (sin instalar nada)
-
-1. **https://github.com/new** → nombre `pesca-berisso` → **Create repository**
-2. En la página que aparece, tocá **uploading an existing file**.
-3. Abrí la carpeta `Pesca` en el Finder y **seleccioná los archivos de
-   adentro** (no la carpeta): `servidor.py`, `iniciar.sh`, `Dockerfile`,
-   `render.yaml`, y las carpetas `pesca` y `web`.
-4. Arrastralos a la página del navegador. Esperá a que termine de subir.
-5. Abajo, **Commit changes**.
-
-> Ojo: hay que arrastrar **lo de adentro** de la carpeta, no la carpeta
-> `Pesca`. Si no, el `Dockerfile` queda un nivel más abajo y Render no lo
-> encuentra.
+Si te pide usuario y contraseña, la contraseña es un **token** (no la de
+GitHub): se genera en <https://github.com/settings/tokens> → *Generate new
+token (classic)* → tildá **repo** → copiá el texto y pegalo ahí.
 
 ---
 
-## Paso 3 · Cuenta de Render
+## Paso 3 · Activar Pages
 
-1. Entrá a **https://dashboard.render.com/register**
-2. Tocá **GitHub** (el botón de arriba). No hay que llenar nada: usa la cuenta
-   del paso 1.
-3. Autorizá el acceso cuando te pregunte.
+1. En el repositorio: **Settings** → **Pages** (menú de la izquierda)
+2. En *Source* elegí **Deploy from a branch**
+3. *Branch*: **main** · carpeta: **/docs**
+4. **Save**
+
+En un minuto aparece arriba el cartel verde con tu dirección:
+
+```
+https://manuelbertoldi-gif.github.io/Pesca/
+```
+
+Esa es la que mandás por WhatsApp.
 
 ---
 
-## Paso 4 · Crear el servicio
+## Paso 4 · Verificar que los datos se actualicen
 
-1. Ya adentro de Render, entrá a **https://dashboard.render.com/blueprints**
-2. Tocá **New Blueprint Instance**
-3. Te lista tus repositorios. Elegí **pesca-berisso**.
-   - Si no aparece, tocá **Configure account** y dale permiso a Render para
-     ver ese repositorio.
-4. Tocá **Apply** / **Create**.
+1. En el repositorio, pestaña **Actions**
+2. Tiene que aparecer *Actualizar datos*. Si no corrió todavía, entrá y tocá
+   **Run workflow** → **Run workflow**
+3. En un minuto el puntito se pone verde y se actualiza `docs/datos.json`
 
-No hay que configurar nada más: Render lee el archivo `render.yaml` que está en
-el proyecto y arma todo solo.
-
-Vas a ver una pantalla con los logs que van pasando. Tarda unos minutos la
-primera vez. Cuando arriba diga **Live**, está andando.
+Si el puntito está rojo, entrá al detalle: el error más común es que el
+repositorio no tenga permiso de escritura (*Settings → Actions → General →
+Workflow permissions → Read and write permissions*).
 
 ---
 
-## Paso 5 · Probar y compartir
+## Paso 5 · Instalarla en el celular
 
-Arriba de todo, en la ficha del servicio, aparece una dirección como:
+1. Abrí la dirección en **Chrome** (no en otro navegador).
+2. Menú **⋮** → **Instalar aplicación**.
+3. Aceptá. Queda el ícono en el escritorio.
 
-```
-https://pesca-berisso.onrender.com
-```
-
-1. Abrila en el navegador de la compu para confirmar que anda.
-2. Mandala por WhatsApp (o tocá **Compartir** dentro del tablero).
-3. En el celular: abrir el link en **Chrome** → tocar **Instalar**.
+Abre a pantalla completa, sin barra del navegador, y **funciona sin señal** con
+los últimos datos guardados.
 
 ---
 
@@ -123,22 +96,22 @@ https://pesca-berisso.onrender.com
 
 | Lo que ves | Qué pasa | Solución |
 |---|---|---|
-| Render dice *no repository found* | No le diste permiso a Render para ver tus repos | En Render: **Account Settings** → **GitHub** → **Configure account** → tildá `pesca-berisso` |
-| El deploy falla con *Dockerfile not found* | Subiste la carpeta `Pesca` en vez de su contenido | Borrá el repo y repetí el Paso 2 arrastrando **los archivos de adentro** |
-| Dice **Live** pero la página no abre | Todavía está arrancando | Esperá un minuto y recargá |
-| La primera visita del día tarda ~30 s | El plan gratis duerme el servidor | Es normal, el tablero avisa «Despertando el servidor…» |
-| No aparece el botón **Instalar** | Estás entrando por `http://` o desde la red de tu casa | Usá la dirección `https://…` de Render |
+| Pages dice *"Upgrade to GitHub Pro"* | El repo sigue privado | Repetí el Paso 1 |
+| La página abre pero sin datos | La tarea todavía no corrió | Actions → *Actualizar datos* → **Run workflow** |
+| La acción falla con *permission denied* | Faltan permisos de escritura | Settings → Actions → General → Workflow permissions → **Read and write** |
+| No aparece **Instalar** | Estás en la dirección `http://` de tu wifi | Usá la de `https://…github.io` |
+| Los datos quedaron viejos | GitHub pausa las tareas tras 60 días sin actividad | Actions → *Actualizar datos* → **Run workflow** |
 
 ---
 
-## Plan B · Si no querés crear cuentas
-
-Con la compu prendida y el tablero corriendo, en la terminal:
+## Actualizar la app cuando cambie el código
 
 ```sh
-ssh -R 80:localhost:8765 nokey@localhost.run
+cd ~/Documents/Pesca
+git add -A
+git commit -m "lo que cambié"
+git push
 ```
 
-Te devuelve una dirección `https://algo.lhr.life`. Esa la podés mandar por
-WhatsApp y también se instala como app. Dura mientras no cierres la terminal ni
-apagues la compu.
+GitHub Pages republica solo en un minuto, y la tarea regenera los datos. En el
+celular, al abrir la app se actualiza sola.

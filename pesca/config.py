@@ -9,7 +9,7 @@ import os
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR_DATOS = os.path.join(RAIZ, "datos")
 DIR_CACHE = os.path.join(DIR_DATOS, "cache")
-DIR_WEB = os.path.join(RAIZ, "web")
+DIR_WEB = os.path.join(RAIZ, "docs")
 
 # ---------------------------------------------------------------------------
 # Lugar

@@ -81,17 +81,27 @@ async function cargar(forzar = false) {
     const params = new URLSearchParams();
     if (forzar) params.set("forzar", "1");
     if (estado.especie) params.set("especie", estado.especie);
-    const r = await fetch("/api/datos?" + params.toString());
+    const r = await pedirDatos(params);
     if (!r.ok) throw new Error("HTTP " + r.status);
     const sinRed = r.headers.get("X-Tablero-Cache") === "1";
     estado.datos = await r.json();
     if (sinRed) estado.datos._origen = "cache";
+    guardarUltimo(estado.datos);
     render();
     diagnostico(estado.datos);
   } catch (e) {
-    $("#cinta").innerHTML =
-      '<span class="punto-alerta">No pude traer los datos: ' +
-      esc(e.message) + "</span>";
+    // Última red de seguridad: el tablero guardado en este mismo celular.
+    const guardado = leerUltimo();
+    if (guardado) {
+      estado.datos = guardado;
+      estado.datos._origen = "cache";
+      render();
+      diagnostico(estado.datos);
+    } else {
+      $("#cinta").innerHTML =
+        '<span class="punto-alerta">No pude traer los datos: ' +
+        esc(e.message) + "</span>";
+    }
   } finally {
     clearTimeout(lento);
     estado.cargando = false;
@@ -724,7 +734,7 @@ async function guardarPesos() {
   const boton = $("#guardar-pesos");
   boton.disabled = true;
   try {
-    const r = await fetch("/api/pesos", {
+    const r = await fetch("api/pesos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pesos }),
@@ -784,7 +794,7 @@ function mensajeCompartir() {
 }
 
 async function compartir() {
-  const url = location.origin + "/";
+  const url = location.origin + location.pathname;
   const texto = mensajeCompartir();
   if (navigator.share) {
     try {
@@ -860,6 +870,9 @@ function diagnostico(d) {
   const origen = d._origen === "cache"
     ? "datos guardados (sin conexión)"
     : "datos frescos de internet";
+  const sw = ("serviceWorker" in navigator)
+    ? (navigator.serviceWorker.controller ? "app instalada" : "sin control")
+    : "sin service worker";
   const m = d.marea || {};
   const dias = Object.keys(m.dias || {}).length;
   const marea = m.error
@@ -867,7 +880,49 @@ function diagnostico(d) {
     : dias + " días (" + (m.origen === "modelo" ? "estimada" : "oficial") + ")";
   const cuando = (d.generado || "").slice(11, 16);
   caja.textContent = origen + " · generado " + cuando + " · marea: " + marea +
-    " · " + location.origin;
+    " · " + sw + " · " + location.origin;
+}
+
+/* Copia del último tablero en el propio navegador. Sirve para abrir sin
+   señal aunque el service worker no esté disponible. */
+const CLAVE_ULTIMO = "pesca.ultimo";
+
+function guardarUltimo(datos) {
+  try {
+    localStorage.setItem(CLAVE_ULTIMO, JSON.stringify({
+      cuando: Date.now(), datos: datos,
+    }));
+  } catch (e) {
+    // Sin espacio o modo privado: seguimos sin copia local
+  }
+}
+
+function leerUltimo() {
+  try {
+    const crudo = localStorage.getItem(CLAVE_ULTIMO);
+    if (!crudo) return null;
+    const guardado = JSON.parse(crudo);
+    if (!guardado || !guardado.datos) return null;
+    // Más de 3 días es demasiado viejo para pescar con eso
+    if (Date.now() - guardado.cuando > 3 * 24 * 3600 * 1000) return null;
+    return guardado.datos;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* En el servidor propio los datos salen de /api/datos. Publicado como sitio
+   estático (GitHub Pages) ese endpoint no existe y la app usa datos.json,
+   que deja actualizado una tarea automática. */
+async function pedirDatos(params) {
+  const consulta = params && params.toString() ? "?" + params.toString() : "";
+  try {
+    const r = await fetch("api/datos" + consulta);
+    if (r.ok) return r;
+  } catch (e) {
+    // no hay servidor: probamos el archivo estático
+  }
+  return fetch("datos.json" + consulta, { cache: "no-store" });
 }
 
 function marcarIndice() {
@@ -888,7 +943,7 @@ function registrarServiceWorker() {
   const seguro = location.protocol === "https:" ||
     ["localhost", "127.0.0.1"].includes(location.hostname);
   if (!seguro) return;  // por http en la red local el navegador no lo permite
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
 }
 
 /* -------------------------------------------------------------------- init */

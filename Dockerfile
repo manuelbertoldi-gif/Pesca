@@ -3,7 +3,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 COPY pesca/ ./pesca/
-COPY web/ ./web/
+COPY docs/ ./docs/
 COPY servidor.py iniciar.sh ./
 
 ENV PYTHONUNBUFFERED=1

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Genera los íconos de la app (PNG) en web/iconos/.
+"""Genera los íconos de la app (PNG) en docs/iconos/.
 
 Se corre una sola vez con un Python que tenga Pillow:
     python3 herramientas/iconos.py
@@ -14,7 +14,7 @@ import os
 from PIL import Image, ImageDraw
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SALIDA = os.path.join(RAIZ, "web", "iconos")
+SALIDA = os.path.join(RAIZ, "docs", "iconos")
 ESCALA = 4  # supersampling para bordes suaves
 
 FONDO_ARRIBA = (7, 19, 32)
