@@ -1,0 +1,21 @@
+# Despliegue en Fly.io. Cambiá el nombre por el tuyo antes de usarlo:
+#   fly launch --no-deploy   (o)   fly deploy
+app = "pesca-berisso"
+primary_region = "gru"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8765"
+
+[http_service]
+  internal_port = 8765
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

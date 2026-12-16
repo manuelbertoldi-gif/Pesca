@@ -1,0 +1,9 @@
+datos/cache
+datos/pesos.json
+herramientas
+pruebas.py
+__pycache__
+**/__pycache__
+*.pyc
+.DS_Store
+.git

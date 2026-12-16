@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Servidor del tablero de pesca de Berisso.
+
+Uso:
+    python3 servidor.py                 # http://127.0.0.1:8765
+    python3 servidor.py --host 0.0.0.0  # accesible desde el celular en la LAN
+    python3 servidor.py --puerto 9000
+"""
+
+import argparse
+import gzip
+import json
+import mimetypes
+import os
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from pesca import config, servicio
+
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("image/png", ".png")
+
+# Archivos que no se cachean fuerte: si cambian, se ven al toque
+SIN_CACHE = ("/sw.js", "/index.html", "/", "/api/")
+CACHE_LARGO = (".png", ".ico", ".woff2")
+
+_CACHE = {}
+_CACHE_LOCK = threading.Lock()
+_TTL = 120  # segundos
+
+
+def datos(especie, forzar):
+    clave = (especie, _huella_pesos(), forzar)
+    ahora = time.time()
+    with _CACHE_LOCK:
+        guardado = _CACHE.get(clave)
+        if guardado and ahora - guardado[0] < _TTL:
+            return guardado[1], guardado[2]
+
+    pesos = servicio.leer_pesos()
+    resultado = servicio.construir(forzar=forzar, especie=especie, pesos=pesos)
+
+    with _CACHE_LOCK:
+        _CACHE.clear()
+        _CACHE[clave] = (ahora, resultado, "red")
+    return resultado, "red"
+
+
+def _huella_pesos():
+    try:
+        return json.dumps(servicio.leer_pesos(), sort_keys=True)
+    except Exception:  # noqa: BLE001
+        return "{}"
+
+
+class Manejador(BaseHTTPRequestHandler):
+    server_version = "TableroPesca/1.0"
+
+    def log_message(self, formato, *args):
+        if args and str(args[1]) not in ("200", "304"):
+            sys.stderr.write("%s - %s\n" % (self.address_string(),
+                                            formato % args))
+
+    # -- respuestas --------------------------------------------------------
+
+    def _comprimir(self, cuerpo, tipo):
+        """gzip si el cliente lo acepta y el archivo es de texto."""
+        if "gzip" not in (self.headers.get("Accept-Encoding") or ""):
+            return cuerpo, False
+        if not (tipo.startswith("text/") or "json" in tipo or
+                "javascript" in tipo or tipo == "image/svg+xml"):
+            return cuerpo, False
+        if len(cuerpo) < 1024:
+            return cuerpo, False
+        return gzip.compress(cuerpo, 6), True
+
+    def _responder(self, cuerpo, tipo, codigo=200, cache="no-cache",
+                   extra=None):
+        cuerpo, comprimido = self._comprimir(cuerpo, tipo)
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Cache-Control", cache)
+        self.send_header("Vary", "Accept-Encoding")
+        if comprimido:
+            self.send_header("Content-Encoding", "gzip")
+        for clave, valor in (extra or {}).items():
+            self.send_header(clave, valor)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(cuerpo)
+
+    def _json(self, objeto, codigo=200):
+        cuerpo = json.dumps(objeto, ensure_ascii=False).encode("utf-8")
+        self._responder(cuerpo, "application/json; charset=utf-8", codigo,
+                        cache="no-store")
+
+    def _error(self, codigo, mensaje):
+        self._json({"error": mensaje}, codigo)
+
+    def _archivo(self, ruta):
+        base = os.path.realpath(config.DIR_WEB)
+        destino = os.path.realpath(os.path.join(base, ruta.lstrip("/")))
+        if not destino.startswith(base + os.sep) and destino != base:
+            return self._error(403, "fuera de lugar")
+        if os.path.isdir(destino):
+            destino = os.path.join(destino, "index.html")
+        if not os.path.isfile(destino):
+            return self._error(404, "no existe")
+        tipo = mimetypes.guess_type(destino)[0] or "application/octet-stream"
+        if tipo.startswith("text/"):
+            tipo += "; charset=utf-8"
+        with open(destino, "rb") as f:
+            cuerpo = f.read()
+
+        ruta_publica = "/" + os.path.relpath(destino, base).replace(os.sep, "/")
+        if ruta_publica.endswith(CACHE_LARGO):
+            cache = "public, max-age=604800"
+        elif ruta_publica in SIN_CACHE or ruta_publica.startswith("/api/"):
+            cache = "no-cache"
+        else:
+            cache = "no-cache"
+
+        extra = {}
+        if ruta_publica == "/sw.js":
+            extra["Service-Worker-Allowed"] = "/"
+        self._responder(cuerpo, tipo, cache=cache, extra=extra)
+
+    # -- rutas -------------------------------------------------------------
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        partes = urllib.parse.urlparse(self.path)
+        ruta = urllib.parse.unquote(partes.path)
+        consulta = urllib.parse.parse_qs(partes.query)
+
+        if ruta in ("/", "/index.html"):
+            return self._archivo("index.html")
+
+        if ruta == "/api/datos":
+            especie = (consulta.get("especie") or [None])[0]
+            forzar = (consulta.get("forzar") or ["0"])[0] in ("1", "true", "si")
+            try:
+                paquete, origen = datos(especie, forzar)
+            except Exception as e:  # noqa: BLE001
+                return self._error(500, "No se pudo armar el tablero: %s" % e)
+            paquete["_origen"] = origen
+            return self._json(paquete)
+
+        if ruta == "/api/pesos":
+            return self._json({"pesos": servicio.leer_pesos(),
+                               "base": config.PESOS_BASE})
+
+        if ruta == "/api/salud":
+            return self._json({"ok": True, "hora": time.time()})
+
+        return self._archivo(ruta)
+
+    def do_POST(self):
+        partes = urllib.parse.urlparse(self.path)
+        if partes.path != "/api/pesos":
+            return self._error(404, "no existe")
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+            cuerpo = self.rfile.read(min(largo, 65536)).decode("utf-8")
+            datos_nuevos = json.loads(cuerpo or "{}")
+        except (ValueError, TypeError) as e:
+            return self._error(400, "JSON inválido: %s" % e)
+
+        pesos = servicio.guardar_pesos(datos_nuevos.get("pesos", datos_nuevos))
+        with _CACHE_LOCK:
+            _CACHE.clear()
+        return self._json({"ok": True, "pesos": pesos})
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Tablero de pesca de Berisso")
+    puerto_env = os.environ.get("PORT")
+    ap.add_argument("--puerto", type=int,
+                    default=int(puerto_env) if puerto_env else 8765)
+    # Con PORT definido (Render, Fly, Docker) escuchamos en todas las interfaces
+    ap.add_argument("--host", default="0.0.0.0" if puerto_env else "127.0.0.1")
+    ap.add_argument("--abrir", action="store_true", help="abrir el navegador")
+    args = ap.parse_args()
+
+    servidor = ThreadingHTTPServer((args.host, args.puerto), Manejador)
+    servidor.daemon_threads = True
+    url = "http://%s:%d" % ("127.0.0.1" if args.host in ("0.0.0.0", "")
+                            else args.host, args.puerto)
+    print("Tablero de pesca de Berisso")
+    print("  %s" % url)
+    if args.host == "0.0.0.0":
+        print("  (también accesible desde el celular en la misma red)")
+    print("  Ctrl+C para cortar")
+    if args.abrir:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print("\nChau")
+    finally:
+        servidor.server_close()
+
+
+if __name__ == "__main__":
+    main()

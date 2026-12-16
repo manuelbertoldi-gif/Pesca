@@ -1,0 +1,5 @@
+datos/cache/
+datos/pesos.json
+__pycache__/
+*.pyc
+.DS_Store

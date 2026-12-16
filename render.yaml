@@ -1,0 +1,14 @@
+# Publicación en Render (plan gratuito).
+# Con este archivo, Render crea el servicio solo: Blueprint → elegís el repo → Apply.
+services:
+  - type: web
+    name: pesca-berisso
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: virginia
+    healthCheckPath: /api/salud
+    autoDeploy: true
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
