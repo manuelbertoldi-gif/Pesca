@@ -438,6 +438,20 @@ function renderMareas(d) {
   const prox = est.proxima;
   $("#sello-marea").textContent = "estación " + m.estacion;
 
+  const dias = m.dias || {};
+  if (!Object.keys(dias).length) {
+    // Sin datos: decirlo claro, en vez de dejar la sección vacía
+    $("#marea-estado").innerHTML =
+      '<div class="sin-datos"><strong>No pude traer la tabla de mareas.</strong>' +
+      '<span>' + esc(m.error || "La fuente no respondió.") + "</span>" +
+      '<span>Tocá «Actualizar» en un rato. El resto del tablero no se ve ' +
+      "afectado.</span></div>";
+    $("#grafico-marea").innerHTML = "";
+    $("#tabla-mareas").innerHTML = "";
+    $("#nota-mareas").textContent = "";
+    return;
+  }
+
   const fichas = [];
   fichas.push(ficha("Altura", est.altura != null ? num(est.altura, 2) + " m" : "—",
     sentidoTexto(est.sentido)));
@@ -456,8 +470,8 @@ function renderMareas(d) {
   const cuerpo = ["<thead><tr><th>Día</th><th>Pleamares</th><th>Bajamares</th>" +
     "<th>Amplitud</th></tr></thead>"];
   let filas = "<tbody>";
-  Object.keys(m.dias || {}).sort().forEach((k) => {
-    const dia = m.dias[k];
+  Object.keys(dias).sort().forEach((k) => {
+    const dia = dias[k];
     const ple = dia.eventos.filter((e) => e.tipo === "pleamar")
       .map((e) => hhmm(e.t) + " (" + num(e.altura, 2) + ")").join(" · ");
     const baj = dia.eventos.filter((e) => e.tipo === "bajamar")
@@ -838,6 +852,19 @@ function prepararInstalacion() {
   });
 }
 
+function marcarIndice() {
+  const enlaces = Array.from(document.querySelectorAll(".indice a"));
+  if (!enlaces.length || !("IntersectionObserver" in window)) return;
+  const observador = new IntersectionObserver((entradas) => {
+    entradas.forEach((e) => {
+      if (!e.isIntersecting) return;
+      enlaces.forEach((a) =>
+        a.classList.toggle("activo", a.getAttribute("href") === "#" + e.target.id));
+    });
+  }, { rootMargin: "-40% 0px -55% 0px" });
+  document.querySelectorAll("main section[id]").forEach((s) => observador.observe(s));
+}
+
 function registrarServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   const seguro = location.protocol === "https:" ||
@@ -867,6 +894,7 @@ function iniciar() {
     });
   }
 
+  marcarIndice();
   cargar(false);
   // Refresco suave cada 10 minutos (usa caché del servidor, no golpea las fuentes)
   setInterval(() => { if (!document.hidden && !estado.cargando) cargar(false); },

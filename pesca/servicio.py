@@ -65,6 +65,14 @@ def construir(forzar=False, especie=None, pesos=None):
             eventos = []
             errores.append("mareas: " + str(e))
 
+    error_marea = None
+    if not eventos:
+        mensaje = ("no se pudo leer la tabla de mareas de tide-forecast.com "
+                   "(la fuente no respondió o cambió el formato)")
+        if not any(e.startswith("mareas:") for e in errores):
+            errores.append("mareas: " + mensaje)
+        error_marea = mensaje
+
     # --- luna ----------------------------------------------------------
     inicio = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
     eventos_luna = astronomia.eventos(inicio, tz, config.LUGAR["lat"],
@@ -129,6 +137,7 @@ def construir(forzar=False, especie=None, pesos=None):
             "horas": clima.siguiente(datos_clima, ahora, 49),
         },
         "marea": {
+            "error": error_marea,
             "estado": estado_marea,
             "estacion": config.MAREAS["estacion"],
             "nota": config.MAREAS["nota"],

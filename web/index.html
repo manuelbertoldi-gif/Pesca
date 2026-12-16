@@ -41,6 +41,15 @@
     </div>
   </div>
   <div class="ancho cinta" id="cinta">Cargando datos…</div>
+  <nav class="ancho indice" aria-label="Secciones">
+    <a href="#ahora">Ahora</a>
+    <a href="#dias">Días</a>
+    <a href="#clima">Clima</a>
+    <a href="#pique">Pique</a>
+    <a href="#mareas">Mareas</a>
+    <a href="#luna">Luna</a>
+    <a href="#notas">Notas</a>
+  </nav>
 </header>
 
 <main class="ancho">
@@ -83,7 +92,7 @@
     </p>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="clima">
     <div class="titulo-fila">
       <h3>Viento, lluvia y cielo</h3>
       <span class="sello" id="sello-modelos"></span>
@@ -95,7 +104,7 @@
     <p class="nota" id="nota-modelos"></p>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="pique">
     <div class="titulo-fila">
       <h3>Pique hora por hora</h3>
       <span class="sello" id="sello-especie"></span>
@@ -106,7 +115,7 @@
     <div class="ventanas" id="ventanas"></div>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="mareas">
     <div class="titulo-fila">
       <h3>Mareas y correntada</h3>
       <span class="sello" id="sello-marea"></span>
@@ -124,7 +133,7 @@
     <p class="nota" id="nota-mareas"></p>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="luna">
     <h3>Luna y períodos de actividad</h3>
     <div class="luna-fila">
       <div class="luna-dibujo" id="luna-dibujo"></div>
@@ -139,7 +148,7 @@
     </div>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="notas">
     <div class="titulo-fila">
       <h3>Últimas notas de pesca</h3>
       <span class="sello" id="sello-notas"></span>
@@ -147,7 +156,7 @@
     <ul class="notas" id="notas"></ul>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="fuentes">
     <h3>Fuentes y enlaces</h3>
     <div class="enlaces" id="enlaces"></div>
     <details class="plegable">
@@ -160,7 +169,7 @@
     </details>
   </section>
 
-  <section class="tarjeta">
+  <section class="tarjeta" id="pesos-seccion">
     <div class="titulo-fila">
       <h3>Cómo se calcula el pique</h3>
       <button id="guardar-pesos" class="boton chico" type="button">Guardar pesos</button>

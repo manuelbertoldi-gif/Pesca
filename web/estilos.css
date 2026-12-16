@@ -441,6 +441,37 @@ main { padding: 20px 0 60px; display: grid; gap: 18px; }
 }
 .dia-card .dia-meta { font-size: .68rem; color: var(--tenue); margin-top: 2px; }
 
+
+/* Índice de secciones, pegado abajo de la cabecera */
+.indice {
+  display: flex; gap: 8px; overflow-x: auto; padding: 0 0 10px;
+  scrollbar-width: none;
+}
+.indice::-webkit-scrollbar { display: none; }
+.indice a {
+  flex: 0 0 auto;
+  font-size: .76rem; text-decoration: none; color: var(--suave);
+  background: var(--panel-2); border: 1px solid var(--borde);
+  padding: 5px 11px; border-radius: 999px; white-space: nowrap;
+}
+.indice a:hover { color: var(--texto); border-color: var(--agua); }
+.indice a.activo {
+  color: var(--fondo); background: var(--agua); border-color: var(--agua);
+  font-weight: 600;
+}
+
+/* El ancla no tiene que quedar tapada por la cabecera pegajosa */
+main section[id] { scroll-margin-top: 132px; }
+
+.sin-datos {
+  display: flex; flex-direction: column; gap: 4px;
+  background: rgba(232, 145, 74, .08);
+  border: 1px solid rgba(232, 145, 74, .3);
+  border-radius: 12px; padding: 14px 16px; margin-bottom: 6px;
+}
+.sin-datos strong { font-size: .92rem; }
+.sin-datos span { font-size: .8rem; color: var(--suave); }
+
 @media (max-width: 720px) {
   .cabecera-acciones { flex-wrap: wrap; gap: 8px; }
   .cabecera-acciones .campo { flex: 1 1 100%; }
