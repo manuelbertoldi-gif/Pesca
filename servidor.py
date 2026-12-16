@@ -13,6 +13,7 @@ import gzip
 import json
 import mimetypes
 import os
+import socket
 import sys
 import threading
 import time
@@ -183,13 +184,26 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json({"ok": True, "pesos": pesos})
 
 
+def _ip_local():
+    """IP de esta computadora en la red local (para abrir desde el celular)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
 def main():
     ap = argparse.ArgumentParser(description="Tablero de pesca de Berisso")
     puerto_env = os.environ.get("PORT")
     ap.add_argument("--puerto", type=int,
                     default=int(puerto_env) if puerto_env else 8765)
-    # Con PORT definido (Render, Fly, Docker) escuchamos en todas las interfaces
-    ap.add_argument("--host", default="0.0.0.0" if puerto_env else "127.0.0.1")
+    # Escuchamos en toda la red por defecto: si no, el celular no puede
+    # conectarse y la app instalada se queda con datos viejos en caché.
+    ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--abrir", action="store_true", help="abrir el navegador")
     args = ap.parse_args()
 
@@ -197,10 +211,13 @@ def main():
     servidor.daemon_threads = True
     url = "http://%s:%d" % ("127.0.0.1" if args.host in ("0.0.0.0", "")
                             else args.host, args.puerto)
-    print("Tablero de pesca de Berisso")
-    print("  %s" % url)
+    print("Tablero de pesca de Berisso", flush=True)
+    print("  %s" % url, flush=True)
     if args.host == "0.0.0.0":
-        print("  (también accesible desde el celular en la misma red)")
+        ip = _ip_local()
+        if ip:
+            print("  en el celular (misma red): http://%s:%d"
+                  % (ip, args.puerto), flush=True)
     print("  Ctrl+C para cortar")
     if args.abrir:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
