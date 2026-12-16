@@ -10,6 +10,7 @@ astronómica entre extremos. La derivada de esa curva da la intensidad de la
 corriente: máxima a media marea, nula en las paradas.
 """
 
+import json
 import math
 import re
 from datetime import datetime, timedelta
@@ -111,14 +112,97 @@ def _deserializar(datos, tz):
     return salida
 
 
+def _limpiar_extremos(candidatos, min_sep_h=3.0, min_amplitud=0.08):
+    """Deja extremos que alternan, separados y con amplitud real.
+
+    El muestreo horario genera ondulaciones de pocos centímetros que no son
+    una marea: sin este filtro aparecerían "pleamares" de 2 horas de duración.
+    """
+    limpios = []
+    for e in candidatos:
+        if limpios:
+            ult = limpios[-1]
+            if e["tipo"] == ult["tipo"]:
+                mas_extremo = (e["altura"] > ult["altura"]
+                               if e["tipo"] == "pleamar"
+                               else e["altura"] < ult["altura"])
+                if mas_extremo:
+                    limpios[-1] = e
+                continue
+            sep = (e["t"] - ult["t"]).total_seconds() / 3600.0
+            if sep < min_sep_h:
+                continue
+            if abs(e["altura"] - ult["altura"]) < min_amplitud:
+                continue
+        limpios.append(e)
+    return limpios
+
+
+def _desde_openmeteo(tz):
+    """Respaldo: extremos deducidos de la curva de nivel del mar del modelo.
+
+    Se usa solo si la tabla oficial no se puede leer. Las alturas quedan
+    referidas al nivel medio del mar, no al cero del puerto, así que el
+    tablero las muestra con una aclaración.
+    """
+    url = ("https://marine-api.open-meteo.com/v1/marine?latitude=%.4f"
+           "&longitude=%.4f&hourly=sea_level_height_msl&timezone=%s"
+           "&forecast_days=7"
+           % (config.LUGAR["lat"], config.LUGAR["lon"], config.LUGAR["tz"]))
+    datos = json.loads(util.http_get(url, timeout=25))
+    horas = (datos.get("hourly") or {}).get("time") or []
+    alturas = (datos.get("hourly") or {}).get("sea_level_height_msl") or []
+
+    puntos = []
+    for marca, altura in zip(horas, alturas):
+        if altura is None:
+            continue
+        puntos.append((datetime.fromisoformat(marca).replace(tzinfo=tz),
+                       float(altura)))
+    if len(puntos) < 12:
+        raise util.ErrorFuente("el respaldo de mareas no devolvió datos")
+
+    candidatos = []
+    for i in range(1, len(puntos) - 1):
+        (_, h0), (t1, h1), (_, h2) = puntos[i - 1], puntos[i], puntos[i + 1]
+        if h1 >= h0 and h1 > h2:
+            tipo = "pleamar"
+        elif h1 <= h0 and h1 < h2:
+            tipo = "bajamar"
+        else:
+            continue
+        candidatos.append({"t": t1, "tipo": tipo, "altura": round(h1, 2)})
+
+    eventos = _limpiar_extremos(candidatos)
+    if len(eventos) < 4:
+        raise util.ErrorFuente("el respaldo no alcanzó para armar la tabla")
+    return eventos
+
+
 def cargar(tz, forzar=False):
     """Eventos de marea, con caché y respaldo si la fuente falla."""
     def productor():
-        html = util.http_get(config.MAREAS["url"], timeout=30)
+        error_oficial = None
+        try:
+            html = util.http_get(config.MAREAS["url"], timeout=30)
+            eventos = parsear(html, tz)
+            origen = "oficial"
+        except Exception as e:  # noqa: BLE001
+            eventos = None
+            origen = "modelo"
+            error_oficial = str(e)
+        if not eventos:
+            eventos = _desde_openmeteo(tz)
         return {"estacion": config.MAREAS["estacion"],
-                "eventos": _serializar(parsear(html, tz))}
+                "eventos": _serializar(eventos),
+                "origen": origen,
+                "error_oficial": error_oficial}
 
     datos, meta = util.obtener("mareas", config.TTL["mareas"], productor, forzar)
+    meta = dict(meta)
+    meta["origen_datos"] = datos.get("origen", "oficial")
+    if datos.get("error_oficial"):
+        meta["error_oficial"] = datos["error_oficial"]
     return _deserializar(datos["eventos"], tz), meta
 
 

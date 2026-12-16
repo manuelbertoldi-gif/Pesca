@@ -65,6 +65,14 @@ def construir(forzar=False, especie=None, pesos=None):
             eventos = []
             errores.append("mareas: " + str(e))
 
+    origen_marea = (meta_marea or {}).get("origen_datos", "oficial")
+    nota_marea = config.MAREAS["nota"]
+    if origen_marea == "modelo":
+        nota_marea = ("La tabla oficial del puerto no respondió, así que estas "
+                      "mareas salen de un modelo global. La altura está referida "
+                      "al nivel medio del mar y los horarios pueden diferir "
+                      "30-60 min de la tabla del puerto.")
+
     error_marea = None
     if not eventos:
         mensaje = ("no se pudo leer la tabla de mareas de tide-forecast.com "
@@ -138,9 +146,10 @@ def construir(forzar=False, especie=None, pesos=None):
         },
         "marea": {
             "error": error_marea,
+            "origen": origen_marea,
             "estado": estado_marea,
             "estacion": config.MAREAS["estacion"],
-            "nota": config.MAREAS["nota"],
+            "nota": nota_marea,
             "url": config.MAREAS["url"],
             "dias": mareas.por_dia(eventos, tz, dias=7, desde=ahora) if eventos else {},
             "curva": (mareas.curva(eventos, inicio,

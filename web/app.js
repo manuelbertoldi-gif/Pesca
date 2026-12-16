@@ -87,6 +87,7 @@ async function cargar(forzar = false) {
     estado.datos = await r.json();
     if (sinRed) estado.datos._origen = "cache";
     render();
+    diagnostico(estado.datos);
   } catch (e) {
     $("#cinta").innerHTML =
       '<span class="punto-alerta">No pude traer los datos: ' +
@@ -436,7 +437,8 @@ function renderMareas(d) {
   const m = d.marea;
   const est = m.estado || {};
   const prox = est.proxima;
-  $("#sello-marea").textContent = "estación " + m.estacion;
+  $("#sello-marea").textContent = "estación " + m.estacion +
+    (m.origen === "modelo" ? " · estimado" : "");
 
   const dias = m.dias || {};
   if (!Object.keys(dias).length) {
@@ -850,6 +852,22 @@ function prepararInstalacion() {
     }
     avisar("En iPhone: tocá Compartir y elegí «Agregar a pantalla de inicio»");
   });
+}
+
+function diagnostico(d) {
+  const caja = $("#diagnostico");
+  if (!caja) return;
+  const origen = d._origen === "cache"
+    ? "datos guardados (sin conexión)"
+    : "datos frescos de internet";
+  const m = d.marea || {};
+  const dias = Object.keys(m.dias || {}).length;
+  const marea = m.error
+    ? "sin tabla: " + m.error
+    : dias + " días (" + (m.origen === "modelo" ? "estimada" : "oficial") + ")";
+  const cuando = (d.generado || "").slice(11, 16);
+  caja.textContent = origen + " · generado " + cuando + " · marea: " + marea +
+    " · " + location.origin;
 }
 
 function marcarIndice() {
