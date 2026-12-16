@@ -870,9 +870,10 @@ function diagnostico(d) {
   const origen = d._origen === "cache"
     ? "datos guardados (sin conexión)"
     : "datos frescos de internet";
-  const sw = ("serviceWorker" in navigator)
-    ? (navigator.serviceWorker.controller ? "app instalada" : "sin control")
-    : "sin service worker";
+  let sw = "sin service worker";
+  if ("serviceWorker" in navigator) {
+    sw = navigator.serviceWorker.controller ? "app instalada" : "instalando";
+  }
   const m = d.marea || {};
   const dias = Object.keys(m.dias || {}).length;
   const marea = m.error
@@ -881,6 +882,16 @@ function diagnostico(d) {
   const cuando = (d.generado || "").slice(11, 16);
   caja.textContent = origen + " · generado " + cuando + " · marea: " + marea +
     " · " + sw + " · " + location.origin;
+
+  // El estado real del service worker se consulta aparte porque es asíncrono
+  if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) {
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      if (!reg) { caja.textContent += " · sw: no registrado"; return; }
+      const estado = reg.active ? "activo" : (reg.waiting ? "esperando"
+        : (reg.installing ? "instalando" : "sin estado"));
+      caja.textContent += " · sw: " + estado;
+    }).catch(() => {});
+  }
 }
 
 /* Copia del último tablero en el propio navegador. Sirve para abrir sin
