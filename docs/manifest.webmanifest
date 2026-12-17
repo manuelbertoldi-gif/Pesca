@@ -1,7 +1,7 @@
 {
-  "name": "Pesca en los malecones de Berisso",
-  "short_name": "Pesca Berisso",
-  "description": "Pique, marea, correntada, luna y clima en los malecones de Berisso, Río de la Plata.",
+  "name": "Pesca — cuatro puntos",
+  "short_name": "Pesca",
+  "description": "Pique, clima, agua y luna en cuatro puntos: Berisso, Gualeguaychú, Laguna Hinojo Grande y Laguna Agustina.",
   "lang": "es-AR",
   "dir": "ltr",
   "start_url": ".",

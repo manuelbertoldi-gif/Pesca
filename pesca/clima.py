@@ -1,13 +1,21 @@
 # -*- coding: utf-8 -*-
-"""Clima, viento y lluvia para el malecón.
+"""Clima, viento y lluvia para un punto de pesca.
 
 Los datos salen de Open-Meteo, que sirve los mismos modelos numéricos que
 muestran Windguru y Windy (ECMWF, GFS, ICON). Se piden dos modelos en
 paralelo para poder mostrar el grado de acuerdo: cuando ECMWF y GFS no se
 parecen, el pronóstico es poco confiable y conviene mirar Windy antes de
 salir.
+
+El agua: en la costa se usa el modelo marino de Open-Meteo, que da oleaje y
+temperatura superficial. En ríos y lagunas ese modelo no sirve —no hay boyas
+ni datos—, así que la temperatura se estima por inercia térmica: el agua sigue
+al aire pero amortiguada, con unos días de retraso. Es la aproximación
+estándar cuando no hay sensor, y el tablero la muestra como «estimada».
 """
 
+import json
+import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -79,7 +87,6 @@ def _serie(dic, nombre, modelo):
 
 
 def _pedir_json(url, params):
-    import json
     txt = util.http_get(util.url_con(url, **params), timeout=30)
     try:
         return json.loads(txt)
@@ -87,48 +94,100 @@ def _pedir_json(url, params):
         raise util.ErrorFuente("Respuesta ilegible de %s: %s" % (url, e))
 
 
-def cargar(forzar=False):
-    """Serie horaria consolidada + resumen diario, con caché."""
+def _agua_estimada(lugar):
+    """Temperatura del agua por inercia térmica, hora por hora.
+
+    Se toma la temperatura del aire de las dos últimas semanas y las que
+    vienen, y se pasa por un filtro de primer orden: el agua arranca en la
+    temperatura del aire y la sigue cada vez más despacio. Con una constante
+    de 72 h el resultado queda parecido a una boya de río; en una laguna
+    somera (48 h) el agua responde más rápido.
+    """
+    tau = float(lugar.get("agua_tau_h") or 72.0)
+    datos = _pedir_json(config.CLIMA_URL, {
+        "latitude": lugar["lat"],
+        "longitude": lugar["lon"],
+        "hourly": "temperature_2m",
+        "past_days": 15,
+        "forecast_days": 7,
+        "timezone": lugar["tz"],
+    })
+    horas = (datos.get("hourly") or {}).get("time") or []
+    temps = (datos.get("hourly") or {}).get("temperature_2m") or []
+    pares = [(t, v) for t, v in zip(horas, temps) if v is not None]
+    if len(pares) < 48:
+        return {}
+
+    agua = None
+    anterior = None
+    salida = {}
+    for marca, aire in pares:
+        t = datetime.fromisoformat(marca)
+        if agua is None:
+            agua = float(aire)
+        else:
+            dt_h = (t - anterior).total_seconds() / 3600.0
+            dt_h = util.limitar(dt_h, 0.0, 24.0)
+            paso = 1.0 - math.exp(-dt_h / tau)
+            agua += (float(aire) - agua) * paso
+        anterior = t
+        salida[marca] = round(agua, 1)
+    return salida
+
+
+def cargar(lugar, forzar=False):
+    """Serie horaria consolidada + resumen diario, con caché por lugar."""
     def productor():
         principal = config.MODELOS[0]
         alterno = config.MODELOS[1] if len(config.MODELOS) > 1 else None
+        usa_mar = bool(lugar.get("mar"))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             futuro_clima = pool.submit(_pedir_json, config.CLIMA_URL, {
-                "latitude": config.LUGAR["lat"],
-                "longitude": config.LUGAR["lon"],
+                "latitude": lugar["lat"],
+                "longitude": lugar["lon"],
                 "hourly": ",".join(VARIABLES),
                 "daily": ",".join(DIARIAS),
                 "models": ",".join(config.MODELOS),
                 "forecast_days": 7,
-                "timezone": config.LUGAR["tz"],
+                "timezone": lugar["tz"],
                 "wind_speed_unit": "kmh",
             })
-            futuro_mar = pool.submit(_pedir_json, config.MAR_URL, {
-                "latitude": config.LUGAR["lat"],
-                "longitude": config.LUGAR["lon"],
-                "hourly": ",".join(MARINAS),
-                "forecast_days": 7,
-                "timezone": config.LUGAR["tz"],
-            })
+            if usa_mar:
+                futuro_agua = pool.submit(_pedir_json, config.MAR_URL, {
+                    "latitude": lugar["lat"],
+                    "longitude": lugar["lon"],
+                    "hourly": ",".join(MARINAS),
+                    "forecast_days": 7,
+                    "timezone": lugar["tz"],
+                })
+            else:
+                futuro_agua = pool.submit(_agua_estimada, lugar)
+
             clima = futuro_clima.result()
             try:
-                mar = futuro_mar.result()
-            except Exception:  # noqa: BLE001 - el mar es opcional
-                mar = {}
+                agua_cruda = futuro_agua.result()
+            except Exception:  # noqa: BLE001 - el agua es opcional
+                agua_cruda = {}
 
         h = clima["hourly"]
         tiempos = h["time"]
-        mar_por_hora = {}
-        if mar.get("hourly"):
-            mh = mar["hourly"]
-            for i, t in enumerate(mh["time"]):
-                mar_por_hora[t] = {
-                    "ola": _val(mh.get("wave_height"), i),
-                    "periodo_ola": _val(mh.get("wave_period"), i),
-                    "dir_ola": _val(mh.get("wave_direction"), i),
-                    "agua": _val(mh.get("sea_surface_temperature"), i),
-                }
+
+        if usa_mar:
+            mar_por_hora = {}
+            if agua_cruda.get("hourly"):
+                mh = agua_cruda["hourly"]
+                for i, t in enumerate(mh["time"]):
+                    mar_por_hora[t] = {
+                        "ola": _val(mh.get("wave_height"), i),
+                        "periodo_ola": _val(mh.get("wave_period"), i),
+                        "dir_ola": _val(mh.get("wave_direction"), i),
+                        "agua": _val(mh.get("sea_surface_temperature"), i),
+                    }
+            agua_estimada = False
+        else:
+            mar_por_hora = {}
+            agua_estimada = True
 
         horas = []
         for i, t in enumerate(tiempos):
@@ -141,6 +200,7 @@ def cargar(forzar=False):
             codigo = _val(_serie(h, "weather_code", principal), i)
             desc, icono = describir_tiempo(int(codigo) if codigo is not None else -1)
             m = mar_por_hora.get(t, {})
+            agua = m.get("agua") if usa_mar else agua_cruda.get(t)
             fila = {
                 "t": t,
                 "temp": _val(_serie(h, "temperature_2m", principal), i),
@@ -159,7 +219,7 @@ def cargar(forzar=False):
                 "ola": m.get("ola"),
                 "periodo_ola": m.get("periodo_ola"),
                 "dir_ola": m.get("dir_ola"),
-                "agua": m.get("agua"),
+                "agua": agua,
             }
             if alterno:
                 fila["viento_alt"] = _val(
@@ -190,15 +250,17 @@ def cargar(forzar=False):
 
         acuerdo = _acuerdo(horas)
         return {
-            "actualizado": datetime.now(util.zona()).isoformat(),
+            "actualizado": datetime.now(util.zona(lugar["tz"])).isoformat(),
             "modelos": config.MODELOS,
             "elevacion_m": clima.get("elevation"),
+            "agua_estimada": agua_estimada,
             "horas": horas,
             "diario": diario,
             "acuerdo": acuerdo,
         }
 
-    datos, meta = util.obtener("clima", config.TTL["clima"], productor, forzar)
+    datos, meta = util.obtener("%s-clima" % lugar["id"], config.TTL["clima"],
+                               productor, forzar)
     return datos, meta
 
 

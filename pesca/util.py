@@ -228,11 +228,11 @@ def url_con(base, **params):
     sep = "&" if "?" in base else "?"
     return base + sep + urllib.parse.urlencode(limpios)
 
-def zona():
-    """Zona horaria configurada, con respaldo de offset fijo."""
+def zona(nombre=None):
+    """Zona horaria pedida (o la del país), con respaldo de UTC."""
     from datetime import timezone
     try:
         from zoneinfo import ZoneInfo
-        return ZoneInfo(config.LUGAR["tz"])
+        return ZoneInfo(nombre or config.TZ_POR_DEFECTO)
     except Exception:  # noqa: BLE001 - sin base de datos de zonas
         return timezone.utc

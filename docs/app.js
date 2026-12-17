@@ -1,141 +1,326 @@
-/* Tablero de pesca de Berisso — sin dependencias. */
+/* Tablero de pesca — cuatro puntos.
+ *
+ * Sin dependencias ni build: se sirve tal cual. El lugar sale de la URL
+ * (?lugar=...) y cada pestaña es un link normal, así que la app también
+ * funciona sin JavaScript para llegar al lugar correcto.
+ */
 
 const $ = (sel) => document.querySelector(sel);
-const estado = { datos: null, especie: null, horaSel: null, cargando: false };
 
-/* ------------------------------------------------------------------ utils */
-
-const esc = (t) => String(t == null ? "" : t)
-  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  .replace(/"/g, "&quot;");
-
-const fecha = (iso) => {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return isNaN(d) ? null : d;
+const LUGARES = {
+  berisso: { nombre: "Berisso" },
+  gualeguaychu: { nombre: "Gualeguaychú" },
+  hinojo: { nombre: "Hinojo Grande" },
+  agustina: { nombre: "Agustina" },
 };
-
-const hhmm = (iso) => {
-  const d = fecha(iso);
-  if (!d) return "—";
-  return String(d.getHours()).padStart(2, "0") + ":" +
-         String(d.getMinutes()).padStart(2, "0");
-};
-
+const ORDEN = ["berisso", "gualeguaychu", "hinojo", "agustina"];
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-const DIAS_LARGOS = ["domingo", "lunes", "martes", "miércoles", "jueves",
-                     "viernes", "sábado"];
+const RUMBOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+                "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
 
-const diaCorto = (iso) => {
+const estado = {
+  lugar: ORDEN[0],
+  datos: null,
+  especie: null,
+  horaSel: null,
+  cargando: false,
+  token: 0,
+};
+
+/* --------------------------------------------------------------- ayudas */
+
+function esc(t) {
+  return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+function fecha(x) {
+  if (x == null) return null;
+  const d = x instanceof Date ? x : new Date(x);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function pad(n) { return String(n).padStart(2, "0"); }
+
+function hhmm(iso) {
   const d = fecha(iso);
-  if (!d) return "—";
-  return DIAS[d.getDay()] + " " + d.getDate();
-};
+  return d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "—";
+}
 
-const diaLargo = (iso) => {
+function diaCorto(iso) {
   const d = fecha(iso);
-  if (!d) return "—";
-  return DIAS_LARGOS[d.getDay()] + " " + d.getDate();
-};
+  return d ? d.getDate() + "/" + (d.getMonth() + 1) : "—";
+}
 
-const num = (x, dec = 0) => (x == null || isNaN(x))
-  ? "—" : (dec ? Number(x).toFixed(dec) : Math.round(x));
+function diaLargo(iso) {
+  const d = fecha(iso);
+  return d ? DIAS[d.getDay()] + " " + d.getDate() + "/" + (d.getMonth() + 1)
+    : "—";
+}
 
-const colorPuntaje = (p) => {
-  if (p >= 78) return "#2fd39b";
-  if (p >= 64) return "#7ed37a";
-  if (p >= 50) return "#e8c552";
-  if (p >= 36) return "#e8914a";
-  return "#e2635f";
-};
+function num(x, dec = 0) {
+  if (x == null || isNaN(x)) return "—";
+  return Number(x).toFixed(dec);
+}
 
-const rumbo = (grados) => {
-  if (grados == null) return "—";
-  const nombres = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-                   "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
-  return nombres[Math.round(((grados % 360) / 22.5)) % 16];
-};
+function miles(x) {
+  if (x == null || isNaN(x)) return "—";
+  return Math.round(x).toLocaleString("es-AR");
+}
 
-const sentidoTexto = (s) => ({
-  creciente: "entrando", vaciante: "saliendo", parada: "parada",
-}[s] || "—");
+function rumbo(grados) {
+  if (grados == null || isNaN(grados)) return "—";
+  return RUMBOS[Math.round((Number(grados) % 360) / 22.5) % 16];
+}
 
-/* ------------------------------------------------------------------ carga */
+function sentidoTexto(s) {
+  return s === "creciente" ? "subiendo" : s === "vaciante" ? "bajando"
+    : s === "pleamar" ? "pleamar" : s === "bajamar" ? "bajamar" : "—";
+}
 
-async function cargar(forzar = false) {
-  if (estado.cargando) return;
+function colorPuntaje(p) {
+  return p >= 75 ? "#2fd39b" : p >= 62 ? "#8dd35a" : p >= 48 ? "#e8c552"
+    : p >= 34 ? "#e8914a" : "#e2635f";
+}
+
+function ficha(etiqueta, valor, detalle, extra = "") {
+  return '<div class="ficha"><div class="etiqueta">' + esc(etiqueta) +
+    '</div><div class="valor">' + valor + (extra ? " " + extra : "") +
+    '</div><div class="detalle">' + esc(detalle || "") + "</div></div>";
+}
+
+/* ---------------------------------------------------- lugar y navegación */
+
+function lugarDeUrl() {
+  const pedido = new URLSearchParams(location.search).get("lugar");
+  return LUGARES[pedido] ? pedido : ORDEN[0];
+}
+
+function marcarPestana(id) {
+  document.querySelectorAll("#lugares a").forEach((a) => {
+    const activo = a.dataset.lugar === id;
+    a.classList.toggle("activo", activo);
+    if (activo) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+}
+
+function claveEspecie(id) { return "pesca.especie." + id; }
+
+function leerEspecie(id) {
+  const propio = localStorage.getItem(claveEspecie(id));
+  if (propio) return propio;
+  // Compatibilidad: la versión anterior guardaba una sola especie.
+  if (id === ORDEN[0]) {
+    const viejo = localStorage.getItem("especie");
+    if (viejo) return viejo;
+  }
+  return null;
+}
+
+function limpiarTablero() {
+  $("#ahora-puntaje").textContent = "--";
+  $("#ahora-etiqueta").textContent = "—";
+  $("#ahora-consejo").textContent = "Cargando…";
+  $("#ahora-motivos").innerHTML = "";
+  $("#ahora-mejor").innerHTML = "";
+  $("#ahora-fichas").innerHTML = "";
+  ["#dias-cards", "#tabla-dias", "#fichas-clima", "#tabla-horas", "#tira",
+   "#ventanas", "#detalle-hora", "#agua-fichas", "#agua-grafico",
+   "#agua-leyenda", "#agua-tabla", "#luna-dibujo", "#luna-datos",
+   "#luna-proximas", "#solunar", "#tabla-luna", "#lista-notas",
+   "#enlaces",
+   "#pesos", "#guia-lista", "#sello-guia", "#sello-agua", "#sello-dias",
+   "#sello-especie",
+   "#sello-modelos", "#sello-notas", "#diagnostico"].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.innerHTML = "";
+  });
+  $("#detalle-hora").classList.add("oculto");
+  $("#nav-agua").textContent = "Agua";
+  $("#agua-titulo").textContent = "El agua";
+  $("#agua-subtitulo").textContent = "Día por día";
+  $("#agua-nota").textContent = "";
+  $("#pie-fuentes").textContent = "";
+}
+
+function cambiarLugar(id, empujar = true) {
+  if (!LUGARES[id] || id === estado.lugar) return;
+  estado.lugar = id;
+  estado.especie = leerEspecie(id);
+  estado.horaSel = null;
+  estado.datos = null;
+  estado.token += 1; // descarta la respuesta que esté en camino
+  if (empujar) {
+    history.pushState({ lugar: id }, "", "?lugar=" + encodeURIComponent(id));
+  }
+  marcarPestana(id);
+  limpiarTablero();
+  document.title = LUGARES[id].nombre + " · pesca";
+  $("#titulo-lugar").textContent = LUGARES[id].nombre;
+  $("#subtitulo-lugar").textContent = "";
+  $("#cinta").textContent = "Cargando " + LUGARES[id].nombre + "…";
+  cargar(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function cambiarEspecie() {
+  const sel = $("#especie");
+  estado.especie = sel.value;
+  localStorage.setItem(claveEspecie(estado.lugar), sel.value);
+  estado.horaSel = null;
+  cargar(false);
+}
+
+/* --------------------------------------------------------------- datos */
+
+async function pedirDatos(params, lugar) {
+  const qs = new URLSearchParams(params);
+  qs.set("lugar", lugar);
+  try {
+    const r = await fetch("api/datos?" + qs.toString(), { cache: "no-store" });
+    if (r.ok) return { datos: await r.json(), origen: "red" };
+    if (r.status !== 404) throw new Error("HTTP " + r.status);
+  } catch (e) {
+    // Sin servidor: probamos el archivo publicado por GitHub Pages.
+  }
+  const r = await fetch("datos/" + encodeURIComponent(lugar) + ".json",
+                        { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return { datos: await r.json(), origen: "github" };
+}
+
+function guardarUltimo(lugar, datos) {
+  try {
+    localStorage.setItem("pesca.ultimo", JSON.stringify({
+      lugar, cuando: Date.now(), datos,
+    }));
+  } catch (e) {
+    // Sin espacio: no es grave, el service worker igual guarda el archivo.
+  }
+}
+
+function leerUltimo(lugar) {
+  try {
+    const crudo = localStorage.getItem("pesca.ultimo");
+    if (!crudo) return null;
+    const guardado = JSON.parse(crudo);
+    return guardado.lugar === lugar ? guardado.datos : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function aplicarDatos(datos, origen) {
+  datos._origen = origen;
+  estado.datos = datos;
+  // El servidor puede haber caído en la especie por defecto del lugar.
+  estado.especie = datos.pique.especie;
+  if (datos._estatico) {
+    // El archivo publicado viene calculado para una sola especie.
+    estado.especie = datos.pique.especie;
+    localStorage.setItem(claveEspecie(estado.lugar), estado.especie);
+  }
+  guardarUltimo(estado.lugar, datos);
+  render();
+}
+
+async function cargar(forzar) {
+  const lugar = estado.lugar;
+  const token = ++estado.token;
   estado.cargando = true;
   const boton = $("#refrescar");
   boton.disabled = true;
   boton.textContent = "Actualizando…";
-  $("#cinta").textContent = "Pidiendo datos…";
 
-  // En un servidor gratuito que duerme, la primera visita tarda. Avisamos
-  // para que no parezca que se colgó.
-  const lento = setTimeout(() => {
-    $("#cinta").innerHTML = '<span class="punto-alerta">Despertando el ' +
-      "servidor…</span> la primera vez puede tardar hasta un minuto.";
-  }, 6000);
+  const params = {};
+  if (forzar) params.forzar = "1";
+  if (estado.especie) params.especie = estado.especie;
 
   try {
-    const params = new URLSearchParams();
-    if (forzar) params.set("forzar", "1");
-    if (estado.especie) params.set("especie", estado.especie);
-    const r = await pedirDatos(params);
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const sinRed = r.headers.get("X-Tablero-Cache") === "1";
-    estado.datos = await r.json();
-    if (sinRed) estado.datos._origen = "cache";
-    guardarUltimo(estado.datos);
-    render();
-    diagnostico(estado.datos);
+    const { datos, origen } = await pedirDatos(params, lugar);
+    if (token !== estado.token) return;
+    aplicarDatos(datos, origen);
   } catch (e) {
-    // Última red de seguridad: el tablero guardado en este mismo celular.
-    const guardado = leerUltimo();
+    if (token !== estado.token) return;
+    const guardado = leerUltimo(lugar);
     if (guardado) {
-      estado.datos = guardado;
-      estado.datos._origen = "cache";
-      render();
-      diagnostico(estado.datos);
+      aplicarDatos(guardado, "cache");
+      avisar("Sin conexión: muestro los últimos datos guardados");
     } else {
       $("#cinta").innerHTML =
-        '<span class="punto-alerta">No pude traer los datos: ' +
-        esc(e.message) + "</span>";
+        '<span class="punto-alerta">No pude cargar los datos de ' +
+        esc(LUGARES[lugar].nombre) + ": " + esc(e.message) + "</span>";
     }
   } finally {
-    clearTimeout(lento);
-    estado.cargando = false;
-    boton.disabled = false;
-    boton.textContent = "Actualizar";
+    if (token === estado.token) {
+      estado.cargando = false;
+      boton.disabled = false;
+      boton.textContent = "Actualizar";
+    }
   }
 }
 
-/* ----------------------------------------------------------------- render */
+/* --------------------------------------------------------------- render */
 
 function render() {
   const d = estado.datos;
   if (!d) return;
+  renderCabecera(d);
   renderCinta(d);
   renderAhora(d);
   renderClima(d);
   renderPique(d);
+  renderGuia(d);
   renderDias(d);
-  renderMareas(d);
+  renderAgua(d);
   renderLuna(d);
   renderNotas(d);
   renderEnlaces(d);
   renderPesos(d);
   renderEspecies(d);
-  $("#pie-fuentes").innerHTML =
-    "Datos: Open-Meteo (ECMWF/GFS), tide-forecast.com (estación " +
-    esc(d.marea.estacion) + "), cálculo astronómico propio. " +
-    "Generado " + esc(hhmm(d.generado)) + " hs.";
+  renderDiagnostico(d);
+}
+
+function renderCabecera(d) {
+  const l = d.lugar || {};
+  if (l.nombre) {
+    $("#titulo-lugar").textContent = l.nombre;
+    document.title = l.nombre + " · pique, clima y agua";
+  }
+  $("#subtitulo-lugar").textContent = l.detalle || "";
+
+  // Si el nombre cambió en pesca/lugares.py, la pestaña se actualiza sola.
+  const pestana = document.querySelector(
+    '#lugares a[data-lugar="' + estado.lugar + '"] .lugar-nombre');
+  if (pestana && l.menu) pestana.textContent = l.menu;
+
+  const meta = document.querySelector('meta[name="description"]');
+  if (meta && l.descripcion) meta.setAttribute("content", l.descripcion);
+  const apple = document.querySelector(
+    'meta[name="apple-mobile-web-app-title"]');
+  if (apple && l.corto) apple.setAttribute("content", l.corto);
+
+  const a = d.agua || {};
+  $("#nav-agua").textContent = a.nav || "Agua";
+  $("#agua-titulo").textContent = a.titulo || "El agua";
+  $("#agua-subtitulo").textContent =
+    a.tipo === "marea" ? "Pleamares y bajamares" : "Día por día";
+
+  const iframe = $("#windy");
+  if (iframe && l.windy && iframe.dataset.src !== l.windy) {
+    iframe.dataset.src = l.windy;
+    iframe.removeAttribute("src");
+    const detalles = document.querySelector(".plegable");
+    if (detalles && detalles.open) iframe.src = l.windy;
+  }
+  marcarPestana(estado.lugar);
 }
 
 function renderCinta(d) {
   const partes = [];
-  const act = fecha(d.generado);
-  partes.push("Actualizado " + (act ? hhmm(d.generado) : "—"));
+  partes.push("Actualizado " + hhmm(d.generado));
   const acuerdo = d.clima.acuerdo;
   if (acuerdo && acuerdo.dif_kmh != null) {
     const color = acuerdo.nivel === "alta" ? "var(--verde)"
@@ -145,6 +330,8 @@ function renderCinta(d) {
   }
   if (d._origen === "cache") {
     partes.push('<span class="punto-alerta">sin conexión · datos guardados</span>');
+  } else if (d._origen === "github" || d._estatico) {
+    partes.push('<span class="punto-alerta">datos publicados</span>');
   } else {
     partes.push("datos frescos");
   }
@@ -170,40 +357,57 @@ function renderAhora(d) {
   const buenos = p.factores.filter((f) => f.aporte > 0.3).slice(0, 2);
   const malos = p.factores.filter((f) => f.aporte < -0.3).slice(0, 2);
   const items = [];
-  buenos.forEach((f) => items.push(
-    '<li class="bien">' + esc(f.texto) + "</li>"));
-  malos.forEach((f) => items.push(
-    '<li class="mal">' + esc(f.texto) + "</li>"));
+  buenos.forEach((f) => items.push('<li class="bien">' + esc(f.texto) + "</li>"));
+  malos.forEach((f) => items.push('<li class="mal">' + esc(f.texto) + "</li>"));
   $("#ahora-motivos").innerHTML = items.join("");
 
   const mejor = (d.pique.ventanas || [])[0];
   if (mejor) {
     $("#ahora-mejor").innerHTML =
       '<span class="rotulo">Mejor momento de la semana</span>' +
-      '<strong>' + esc(diaLargo(mejor.inicio)) + " " + esc(hhmm(mejor.inicio)) +
+      "<strong>" + esc(diaLargo(mejor.inicio)) + " " + esc(hhmm(mejor.inicio)) +
       "–" + esc(hhmm(mejor.fin)) + "</strong>" +
       '<span class="valor-mini" style="color:' + colorPuntaje(mejor.puntaje) +
       '">' + mejor.puntaje + "/100 · " + esc(mejor.etiqueta) + "</span>";
   }
 
   const c = d.clima.actual || {};
-  const m = d.marea.estado || {};
+  const a = d.agua.estado || {};
   const l = d.luna.actual;
 
   const fichas = [];
   fichas.push(ficha("Viento", num(c.viento) + " km/h",
     rumbo(c.dir) + " · ráfagas " + num(c.rafaga), flecha(c.dir)));
-  fichas.push(ficha("Marea", (m.altura != null ? num(m.altura, 2) + " m" : "—"),
-    sentidoTexto(m.sentido) + " · corriente " + (m.correntada_texto || "—")));
-  fichas.push(ficha("Luna", l.nombre,
-    num(l.iluminacion * 100) + "% iluminada"));
+
+  if (d.agua.tipo === "marea") {
+    fichas.push(ficha("Marea",
+      a.altura != null ? num(a.altura, 2) + " m" : "—",
+      sentidoTexto(a.sentido) + " · corriente " +
+      (a.correntada_texto || "—")));
+  } else if (d.agua.tipo === "rio") {
+    fichas.push(ficha("Río",
+      a.caudal != null ? miles(a.caudal) + " m³/s" : "—",
+      (a.nivel_texto || "—") + " · " + (a.indice_texto || "sin dato")));
+  } else {
+    fichas.push(ficha("Nivel",
+      a.nivel != null ? (a.nivel > 0 ? "+" : "") + num(a.nivel) + "%" : "—",
+      (a.nivel_texto || "—") + " · batido " + num(a.batido) + "%"));
+  }
+
+  const info = d.pique.especie_info || {};
+  if (info.temporada_estado) {
+    fichas.push(ficha("Temporada", info.temporada_estado,
+      info.temporada_texto || ""));
+  }
+  fichas.push(ficha("Luna", l.nombre, num(l.iluminacion * 100) + "% iluminada"));
   if (c.temp != null) {
-    fichas.push(ficha("Aire", num(c.temp) + " °C",
-      c.cielo || "", ""));
+    fichas.push(ficha("Aire", num(c.temp) + " °C", c.cielo || ""));
   }
   if (c.agua != null) {
-    fichas.push(ficha("Agua", num(c.agua, 1) + " °C",
-      "olaje " + (c.ola != null ? num(c.ola, 2) + " m" : "—")));
+    const detalle = d.clima.agua_estimada
+      ? "estimada (" + (c.ola != null ? "sin ola" : "inercia térmica") + ")"
+      : "medida · oleaje " + (c.ola != null ? num(c.ola, 2) + " m" : "—");
+    fichas.push(ficha("Agua", num(c.agua, 1) + " °C", detalle));
   }
   $("#ahora-fichas").innerHTML = fichas.join("");
 }
@@ -215,46 +419,44 @@ function flecha(grados) {
     (grados + 180) + 'deg)">↑</span>';
 }
 
-function ficha(etiqueta, valor, detalle, extra = "") {
-  return '<div class="ficha"><div class="etiqueta">' + esc(etiqueta) +
-    '</div><div class="valor">' + valor + (extra ? " " + extra : "") +
-    '</div><div class="detalle">' + esc(detalle || "") + "</div></div>";
-}
-
 function renderClima(d) {
   const c = d.clima.actual || {};
   const fichas = [];
   fichas.push(ficha("Viento", num(c.viento) + " km/h",
-    rumbo(c.dir) + " · " + (c.cielo || ""), flecha(c.dir)));
-  fichas.push(ficha("Ráfagas", num(c.rafaga) + " km/h",
-    c.viento_alt != null ? "otro modelo: " + num(c.viento_alt) + " km/h" : ""));
-  fichas.push(ficha("Lluvia", num(c.lluvia, 1) + " mm",
-    "prob. " + num(c.prob_lluvia) + "%"));
-  fichas.push(ficha("Presión", num(c.presion) + " hPa",
-    tendenciaTexto(c.tendencia)));
-  fichas.push(ficha("Nubosidad", num(c.nubes) + "%", c.cielo || ""));
+    rumbo(c.dir) + " · ráfagas " + num(c.rafaga), flecha(c.dir)));
+  if (c.temp != null) {
+    fichas.push(ficha("Aire", num(c.temp) + " °C", c.cielo || ""));
+  }
   if (c.agua != null) {
     fichas.push(ficha("Agua", num(c.agua, 1) + " °C",
-      "olas " + (c.ola != null ? num(c.ola, 2) + " m" : "—") +
-      (c.periodo_ola ? " · " + num(c.periodo_ola, 1) + " s" : "")));
+      d.clima.agua_estimada ? "estimada por inercia térmica" : "medida"));
+  }
+  if (c.presion != null) {
+    fichas.push(ficha("Presión", num(c.presion) + " hPa",
+      tendenciaTexto(c.tendencia)));
+  }
+  if (c.lluvia != null) {
+    fichas.push(ficha("Lluvia", num(c.lluvia, 1) + " mm",
+      c.prob_lluvia != null ? c.prob_lluvia + "% de probabilidad" : ""));
+  }
+  if (d.clima.elevacion_m != null) {
+    fichas.push(ficha("Altura", num(d.clima.elevacion_m) + " m",
+      "sobre el nivel del mar"));
   }
   $("#fichas-clima").innerHTML = fichas.join("");
 
-  const filas = [];
-  filas.push("<thead><tr><th>Hora</th><th>Cielo</th><th>Viento</th>" +
-    "<th>Ráfagas</th><th>Lluvia</th><th>Temp.</th><th>Presión</th></tr></thead>");
-  const horas = (d.clima.horas || []).slice(0, 25);
+  const filas = ["<thead><tr><th>Hora</th><th>Cielo</th><th>Viento</th>" +
+    "<th>Ráfagas</th><th>Lluvia</th><th>Temp.</th><th>Presión</th></tr></thead>"];
   let cuerpo = "<tbody>";
-  horas.forEach((h, i) => {
-    if (i % 2) return;
-    cuerpo += "<tr><td class=\"fuerte\">" + esc(hhmm(h.t)) + "</td>" +
-      "<td class=\"debil\">" + esc(h.cielo) + "</td>" +
+  (d.clima.horas || []).slice(0, 24).forEach((h) => {
+    cuerpo += '<tr><td class="fuerte">' + esc(hhmm(h.t)) + "</td>" +
+      '<td class="debil">' + esc(h.cielo) + "</td>" +
       "<td>" + num(h.viento) + " km/h " + esc(rumbo(h.dir)) + "</td>" +
-      "<td class=\"debil\">" + num(h.rafaga) + "</td>" +
-      "<td class=\"" + (h.lluvia > 0.5 ? "" : "debil") + "\">" +
+      '<td class="debil">' + num(h.rafaga) + "</td>" +
+      '<td class="' + (h.lluvia > 0.5 ? "" : "debil") + '">' +
         num(h.lluvia, 1) + " mm</td>" +
       "<td>" + num(h.temp) + "°</td>" +
-      "<td class=\"debil\">" + num(h.presion) + "</td></tr>";
+      '<td class="debil">' + num(h.presion) + "</td></tr>";
   });
   cuerpo += "</tbody>";
   $("#tabla-horas").innerHTML = filas.join("") + cuerpo;
@@ -276,6 +478,34 @@ function tendenciaTexto(t) {
   return "cayendo fuerte";
 }
 
+function renderGuia(d) {
+  const caja = $("#guia-lista");
+  const p = d.pique || {};
+  const guia = p.guia || [];
+  const actual = p.especie;
+  $("#sello-guia").textContent = guia.length
+    ? guia.length + (guia.length === 1 ? " especie" : " especies")
+    : "";
+  caja.innerHTML = guia.map((g) => {
+    const datos = [
+      ["Temporada", g.temporada_texto],
+      ["Agua", g.agua_texto],
+      ["Actividad", g.actividad_texto],
+      ["Turbidez", g.turbidez_texto],
+      ["Viento", g.viento_texto],
+    ];
+    if (g.desove_texto) datos.push(["Desove", g.desove_texto]);
+    const filas = datos.map(([k, v]) =>
+      "<div><dt>" + k + "</dt><dd>" + esc(v) + "</dd></div>").join("");
+    return '<article class="guia-ficha' +
+      (g.clave === actual ? " activa" : "") + '">' +
+      '<div class="guia-cabeza"><h4>' + esc(g.nombre) + "</h4>" +
+      (g.clave === actual ? '<span class="guia-ahora">Elegida</span>' : "") +
+      "</div><p>" + esc(g.nota) + "</p>" +
+      '<dl class="guia-datos">' + filas + "</dl></article>";
+  }).join("");
+}
+
 function renderPique(d) {
   const serie = d.pique.serie || [];
   const detalle = d.pique.detalle || {};
@@ -286,8 +516,8 @@ function renderPique(d) {
   const trozos = [];
   const limite = Date.now() - 30 * 60 * 1000;
   const desdeAhora = serie.filter((h) => {
-    const d = fecha(h.t);
-    return d && d.getTime() >= limite;
+    const f = fecha(h.t);
+    return f && f.getTime() >= limite;
   });
   desdeAhora.slice(0, max).forEach((h) => {
     const col = colorPuntaje(h.p);
@@ -366,10 +596,10 @@ function mostrarDetalle(iso, silencioso) {
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun",
                       "jul", "ago", "sep", "oct", "nov", "dic"];
 
-function nombreDia(fecha, indice) {
+function nombreDia(fechaISO, indice) {
   if (indice === 0) return "Hoy";
   if (indice === 1) return "Mañana";
-  return diaCorto(fecha + "T12:00");
+  return diaCorto(fechaISO + "T12:00");
 }
 
 function rangoVentana(v) {
@@ -395,7 +625,6 @@ function renderDias(d) {
   const mejorDia = dias.reduce(
     (a, x) => (!a || x.maximo > a.maximo ? x : a), null);
 
-  // Tarjetas: el pronóstico de los próximos días, bien arriba
   $("#dias-cards").innerHTML = dias.map((x, i) => {
     const col = colorPuntaje(x.maximo);
     const esMejor = mejorDia && x.fecha === mejorDia.fecha;
@@ -425,7 +654,6 @@ function renderDias(d) {
   dias.forEach((x, i) => {
     const l = lunaPorFecha[x.fecha];
     const col = colorPuntaje(x.maximo);
-    const v = x.ventana;
     cuerpo += "<tr>" +
       '<td class="fuerte">' + esc(nombreDia(x.fecha, i)) + "</td>" +
       '<td><div class="barra-pique"><div class="pista"><div class="relleno" ' +
@@ -443,62 +671,156 @@ function renderDias(d) {
   $("#tabla-dias").innerHTML = filas.join("") + cuerpo;
 }
 
-function renderMareas(d) {
-  const m = d.marea;
-  const est = m.estado || {};
-  const prox = est.proxima;
-  $("#sello-marea").textContent = "estación " + m.estacion +
-    (m.origen === "modelo" ? " · estimado" : "");
+/* ------------------------------------------------------------------ agua */
 
-  const dias = m.dias || {};
-  if (!Object.keys(dias).length) {
-    // Sin datos: decirlo claro, en vez de dejar la sección vacía
-    $("#marea-estado").innerHTML =
-      '<div class="sin-datos"><strong>No pude traer la tabla de mareas.</strong>' +
-      '<span>' + esc(m.error || "La fuente no respondió.") + "</span>" +
-      '<span>Tocá «Actualizar» en un rato. El resto del tablero no se ve ' +
-      "afectado.</span></div>";
-    $("#grafico-marea").innerHTML = "";
-    $("#tabla-mareas").innerHTML = "";
-    $("#nota-mareas").textContent = "";
-    return;
+function renderAgua(d) {
+  const a = d.agua || {};
+  const est = a.estado || {};
+  const vacio = !(a.curva || []).length;
+
+  if (sinDatosAgua(a, vacio)) return;
+
+  if (a.tipo === "marea") {
+    const fichas = [];
+    fichas.push(ficha("Altura",
+      est.altura != null ? num(est.altura, 2) + " m" : "—",
+      sentidoTexto(est.sentido)));
+    fichas.push(ficha("Correntada",
+      est.correntada != null ? num(est.correntada) + "%" : "—",
+      est.correntada_texto || ""));
+    if (est.proxima) {
+      const min = Math.round((fecha(est.proxima.t) - new Date()) / 60000);
+      fichas.push(ficha(
+        est.proxima.tipo === "pleamar" ? "Próxima pleamar" : "Próxima bajamar",
+        hhmm(est.proxima.t) + " (" + num(est.proxima.altura, 2) + " m)",
+        "en " + min + " min"));
+    }
+    $("#agua-fichas").innerHTML = fichas.join("");
+    dibujarMarea(a.curva || [], a.dias || {});
+    tablaMarea(a.dias || {});
+  } else if (a.tipo === "rio") {
+    const fichas = [];
+    fichas.push(ficha("Caudal",
+      est.caudal != null ? miles(est.caudal) + " m³/s" : "—",
+      est.nivel_texto || ""));
+    fichas.push(ficha("Corriente",
+      est.indice != null ? num(est.indice) + "%" : "—",
+      est.indice_texto || ""));
+    fichas.push(ficha("Tendencia", est.tendencia_texto || "—",
+      est.tendencia != null
+        ? (est.tendencia > 0 ? "+" : "") + num(est.tendencia * 100, 0) +
+          "% en 3 días"
+        : ""));
+    if (est.pico) {
+      fichas.push(ficha("Pico previsto", miles(est.pico.caudal) + " m³/s",
+        diaCorto(est.pico.t) + " " + hhmm(est.pico.t)));
+    }
+    $("#agua-fichas").innerHTML = fichas.join("");
+    dibujarRio(a.curva || [], a.base);
+    tablaRio(a.dias || {});
+  } else {
+    const fichas = [];
+    fichas.push(ficha("Nivel",
+      est.nivel != null ? (est.nivel > 0 ? "+" : "") + num(est.nivel) + "%"
+        : "—",
+      (est.nivel_texto || "—") + " · " + (est.tendencia_texto || "")));
+    fichas.push(ficha("Batido",
+      est.batido != null ? num(est.batido) + "%" : "—",
+      est.batido_texto || ""));
+    fichas.push(ficha("Viento",
+      est.viento != null ? num(est.viento) + " km/h" : "—",
+      rumbo(est.dir), flecha(est.dir)));
+    if (est.pico) {
+      fichas.push(ficha("Pico de batido", num(est.pico.batido) + "%",
+        diaCorto(est.pico.t) + " " + hhmm(est.pico.t)));
+    }
+    $("#agua-fichas").innerHTML = fichas.join("");
+    dibujarNivel(a.curva || []);
+    tablaNivel(a.dias || {});
   }
 
-  const fichas = [];
-  fichas.push(ficha("Altura", est.altura != null ? num(est.altura, 2) + " m" : "—",
-    sentidoTexto(est.sentido)));
-  fichas.push(ficha("Correntada",
-    (est.correntada != null ? num(est.correntada) + "%" : "—"),
-    est.correntada_texto || ""));
-  if (prox) {
-    fichas.push(ficha(prox.tipo === "pleamar" ? "Próxima pleamar" : "Próxima bajamar",
-      hhmm(prox.t) + " (" + num(prox.altura, 2) + " m)",
-      "en " + Math.round((fecha(prox.t) - new Date()) / 60000) + " min"));
-  }
-  $("#marea-estado").innerHTML = fichas.join("");
+  $("#sello-agua").textContent = a.fuente || "";
+  $("#agua-leyenda").innerHTML = (a.leyenda || []).map((l) =>
+    '<span><i class="punto ' + esc(l.clase) + '"></i>' +
+    esc(l.texto) + "</span>").join("");
+  $("#agua-nota").textContent = a.nota || "";
+}
 
-  dibujarMarea(m.curva || []);
+function sinDatosAgua(a, vacio) {
+  if (!vacio && !a.error) return false;
+  const mensaje = a.error || "No hay datos del agua para este punto.";
+  $("#agua-fichas").innerHTML = '<div class="sin-datos"><strong>' +
+    "No pude traer los datos del agua.</strong><span>" + esc(mensaje) +
+    "</span><span>Tocá «Actualizar» en un rato. El resto del tablero no se " +
+    "ve afectado.</span></div>";
+  $("#agua-grafico").innerHTML = "";
+  $("#agua-leyenda").innerHTML = "";
+  $("#agua-tabla").innerHTML = "";
+  $("#agua-nota").textContent = "";
+  $("#sello-agua").textContent = a.fuente || "";
+  return true;
+}
 
-  const cuerpo = ["<thead><tr><th>Día</th><th>Pleamares</th><th>Bajamares</th>" +
+function tablaMarea(dias) {
+  const filas = ["<thead><tr><th>Día</th><th>Pleamares</th><th>Bajamares</th>" +
     "<th>Amplitud</th></tr></thead>"];
-  let filas = "<tbody>";
+  let cuerpo = "<tbody>";
   Object.keys(dias).sort().forEach((k) => {
     const dia = dias[k];
     const ple = dia.eventos.filter((e) => e.tipo === "pleamar")
       .map((e) => hhmm(e.t) + " (" + num(e.altura, 2) + ")").join(" · ");
     const baj = dia.eventos.filter((e) => e.tipo === "bajamar")
       .map((e) => hhmm(e.t) + " (" + num(e.altura, 2) + ")").join(" · ");
-    filas += "<tr><td class=\"fuerte\">" + esc(diaCorto(k + "T12:00")) +
+    cuerpo += '<tr><td class="fuerte">' + esc(diaCorto(k + "T12:00")) +
       "</td><td>" + esc(ple || "—") + "</td><td>" + esc(baj || "—") +
       '</td><td class="debil">' + num(dia.amplitud, 2) + " m</td></tr>";
   });
-  filas += "</tbody>";
-  $("#tabla-mareas").innerHTML = cuerpo.join("") + filas;
-  $("#nota-mareas").textContent = m.nota;
+  cuerpo += "</tbody>";
+  $("#agua-tabla").innerHTML = filas.join("") + cuerpo;
 }
 
-function dibujarMarea(curva) {
-  const caja = $("#grafico-marea");
+function tablaRio(dias) {
+  const filas = ["<thead><tr><th>Día</th><th>Caudal medio</th>" +
+    "<th>Mín–máx</th><th>Nivel</th></tr></thead>"];
+  let cuerpo = "<tbody>";
+  Object.keys(dias).sort().forEach((k) => {
+    const dia = dias[k];
+    let rango = "—";
+    if (dia.min != null && dia.max != null) {
+      // Los días pasados vienen con mínimo y máximo iguales.
+      rango = (dia.min === dia.max) ? miles(dia.min)
+        : miles(dia.min) + "–" + miles(dia.max);
+    }
+    cuerpo += '<tr><td class="fuerte">' + esc(diaCorto(k + "T12:00")) +
+      '</td><td class="fuerte">' + miles(dia.caudal) + " m³/s</td>" +
+      '<td class="debil">' + rango + "</td>" +
+      "<td>" + esc(dia.nivel_texto || "—") + "</td></tr>";
+  });
+  cuerpo += "</tbody>";
+  $("#agua-tabla").innerHTML = filas.join("") + cuerpo;
+}
+
+function tablaNivel(dias) {
+  const filas = ["<thead><tr><th>Día</th><th>Nivel medio</th>" +
+    "<th>Batido máx.</th><th>Viento máx.</th><th>Dirección</th></tr></thead>"];
+  let cuerpo = "<tbody>";
+  Object.keys(dias).sort().forEach((k) => {
+    const dia = dias[k];
+    cuerpo += '<tr><td class="fuerte">' + esc(diaCorto(k + "T12:00")) +
+      '</td><td class="fuerte">' +
+      (dia.nivel > 0 ? "+" : "") + num(dia.nivel) + "%</td>" +
+      '<td class="debil">' + num(dia.batido) + "%</td>" +
+      "<td>" + num(dia.viento_max) + " km/h</td>" +
+      '<td class="debil">' + esc(rumbo(dia.dir)) + "</td></tr>";
+  });
+  cuerpo += "</tbody>";
+  $("#agua-tabla").innerHTML = filas.join("") + cuerpo;
+}
+
+/* --------------------------------------------------------------- gráficos */
+
+function dibujarMarea(curva, dias) {
+  const caja = $("#agua-grafico");
   if (!curva || curva.length < 4) {
     caja.innerHTML = '<p class="nota">Sin datos de marea.</p>';
     return;
@@ -533,60 +855,223 @@ function dibujarMarea(curva) {
 
   // Marcas de pleamar/bajamar
   const marcas = [];
-  const eventos = [];
-  Object.values(estado.datos.marea.dias || {}).forEach((dia) => {
-    dia.eventos.forEach((e) => eventos.push(e));
-  });
-  eventos.forEach((e) => {
-    const tm = fecha(e.t).getTime();
-    if (tm < t0 || tm > t1) return;
-    marcas.push('<circle class="marca ' + (e.tipo === "pleamar" ? "pleamar" : "") +
-      '" cx="' + x(tm).toFixed(1) + '" cy="' + y(e.altura).toFixed(1) +
-      '" r="3.5"></circle>');
+  Object.keys(dias).forEach((k) => {
+    (dias[k].eventos || []).forEach((e) => {
+      const tm = fecha(e.t).getTime();
+      if (tm < t0 || tm > t1) return;
+      marcas.push('<circle class="marca ' +
+        (e.tipo === "pleamar" ? "pleamar" : "") +
+        '" cx="' + x(tm).toFixed(1) + '" cy="' + y(e.altura).toFixed(1) +
+        '" r="3.5"></circle>');
+    });
   });
 
-  // Ejes y etiquetas
   let ejes = "";
   for (let i = 0; i <= 4; i++) {
     const val = min + ((max - min) * i) / 4;
     const yy = y(val);
-    ejes += '<line class="eje" x1="' + ML + '" y1="' + yy + '" x2="' +
-      (W - MR) + '" y2="' + yy + '"></line>' +
-      '<text class="texto-eje" x="' + (ML - 6) + '" y="' + (yy + 3) +
-      '" text-anchor="end">' + val.toFixed(1) + "</text>";
+    ejes += '<line class="eje" x1="' + ML + '" y1="' + yy.toFixed(1) +
+      '" x2="' + (W - MR) + '" y2="' + yy.toFixed(1) + '"></line>' +
+      '<text class="texto-eje" x="' + (ML - 6) + '" y="' + (yy + 3).toFixed(1) +
+      '" text-anchor="end">' + num(val, 2) + "</text>";
   }
-  for (let h = 0; h < 48; h += 6) {
+  for (let h = 0; h <= 48; h += 3) {
     const tm = t0 + h * 3600 * 1000;
     if (tm > t1) break;
-    const et = fecha(new Date(tm));
-    ejes += '<text class="texto-eje" x="' + x(tm) + '" y="' + (H - MB + 18) +
-      '" text-anchor="middle">' + hhmm(et.toISOString()) + "</text>";
+    const et = new Date(tm);
+    ejes += '<text class="texto-eje" x="' + x(tm).toFixed(1) + '" y="' +
+      (H - MB + 18) + '" text-anchor="middle">' + hhmm(et.toISOString()) +
+      "</text>";
     if (et.getHours() === 0) {
-      ejes += '<text class="texto-eje" x="' + x(tm) + '" y="' + (H - MB + 32) +
-        '" text-anchor="middle" fill="#8fa8bb">' + diaCorto(et.toISOString()) +
-        "</text>";
+      ejes += '<text class="texto-eje" x="' + x(tm).toFixed(1) + '" y="' +
+        (H - MB + 32) + '" text-anchor="middle" fill="#8fa8bb">' +
+        diaCorto(et.toISOString()) + "</text>";
     }
   }
 
   const ahoraX = x(Date.now());
   const lineaAhora = (Date.now() > t0 && Date.now() < t1)
-    ? '<line class="ahora-linea" x1="' + ahoraX + '" y1="' + MT + '" x2="' +
-      ahoraX + '" y2="' + (MT + alto) + '"></line>' : "";
+    ? '<line class="ahora-linea" x1="' + ahoraX.toFixed(1) + '" y1="' + MT +
+      '" x2="' + ahoraX.toFixed(1) + '" y2="' + (MT + alto) + '"></line>' : "";
 
   caja.innerHTML =
     '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" ' +
-    'role="img" aria-label="Curva de marea y correntada">' +
+    'role="img" aria-label="Altura de la marea y correntada">' +
+    "<defs><linearGradient id=\"degradadoAltura\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">" +
+    '<stop offset="0%" stop-color="#3fb8e0" stop-opacity="0.35"></stop>' +
+    '<stop offset="100%" stop-color="#3fb8e0" stop-opacity="0.02"></stop>' +
+    "</linearGradient></defs>" +
+    ejes + lineaAhora + marcas.join("") +
+    '<path class="area" d="' + area + '"></path>' +
+    '<path class="linea-altura" d="' + d + '"></path>' +
+    '<path class="linea-corriente" d="' + corr + '"></path>' +
+    "</svg>";
+}
+
+function dibujarRio(curva, base) {
+  const caja = $("#agua-grafico");
+  if (!curva || curva.length < 4) {
+    caja.innerHTML = '<p class="nota">Sin datos de caudal.</p>';
+    return;
+  }
+  const W = 900, H = 260, ML = 54, MR = 12, MT = 16, MB = 46;
+  const ancho = W - ML - MR, alto = H - MT - MB;
+
+  const valores = curva.map((p) => p.caudal);
+  if (base) valores.push(base);
+  let min = Math.min(...valores), max = Math.max(...valores);
+  // Con caudales de miles de m³/s un margen chico deja la curva pegada al
+  // borde: se usa un porcentaje del rango, pero nunca menos de 300 m³/s.
+  const margen = Math.max(300, (max - min) * 0.15);
+  min = Math.max(0, min - margen);
+  max += margen;
+
+  const t0 = fecha(curva[0].t).getTime();
+  const t1 = fecha(curva[curva.length - 1].t).getTime();
+  const x = (tm) => ML + ((tm - t0) / (t1 - t0)) * ancho;
+  const y = (q) => MT + alto - ((q - min) / (max - min)) * alto;
+
+  let d = "";
+  curva.forEach((p, i) => {
+    d += (i ? "L" : "M") + x(fecha(p.t).getTime()).toFixed(1) + " " +
+         y(p.caudal).toFixed(1) + " ";
+  });
+  const area = d + "L" + x(t1).toFixed(1) + " " + (MT + alto) +
+    " L" + x(t0).toFixed(1) + " " + (MT + alto) + " Z";
+
+  let ejes = "";
+  for (let i = 0; i <= 4; i++) {
+    const val = min + ((max - min) * i) / 4;
+    const yy = y(val);
+    ejes += '<line class="eje" x1="' + ML + '" y1="' + yy.toFixed(1) +
+      '" x2="' + (W - MR) + '" y2="' + yy.toFixed(1) + '"></line>' +
+      '<text class="texto-eje" x="' + (ML - 6) + '" y="' + (yy + 3).toFixed(1) +
+      '" text-anchor="end">' + Math.round(val / 1000) + " mil</text>";
+  }
+  for (let h = 0; h < 24 * 9; h += 12) {
+    const tm = t0 + h * 3600 * 1000;
+    if (tm > t1) break;
+    const et = fecha(new Date(tm));
+    ejes += '<text class="texto-eje" x="' + x(tm).toFixed(1) + '" y="' +
+      (H - MB + 18) + '" text-anchor="middle">' + hhmm(et.toISOString()) +
+      "</text>";
+    if (et.getHours() === 0) {
+      ejes += '<text class="texto-eje" x="' + x(tm).toFixed(1) + '" y="' +
+        (H - MB + 32) + '" text-anchor="middle" fill="#8fa8bb">' +
+        diaCorto(et.toISOString()) + "</text>";
+    }
+  }
+
+  // La mediana de los últimos 30 días: la referencia de "normal".
+  let mediana = "";
+  if (base) {
+    const yb = y(base);
+    mediana = '<line class="linea-mediana" x1="' + ML + '" y1="' + yb.toFixed(1) +
+      '" x2="' + (W - MR) + '" y2="' + yb.toFixed(1) + '"></line>' +
+      '<text class="texto-eje" x="' + (W - MR - 4) + '" y="' + (yb - 5).toFixed(1) +
+      '" text-anchor="end">mediana</text>';
+  }
+
+  const ahoraX = x(Date.now());
+  const lineaAhora = (Date.now() > t0 && Date.now() < t1)
+    ? '<line class="ahora-linea" x1="' + ahoraX.toFixed(1) + '" y1="' + MT +
+      '" x2="' + ahoraX.toFixed(1) + '" y2="' + (MT + alto) + '"></line>' : "";
+
+  caja.innerHTML =
+    '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" ' +
+    'role="img" aria-label="Caudal del río y su mediana">' +
+    "<defs><linearGradient id=\"degradadoAltura\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">" +
+    '<stop offset="0%" stop-color="#3fb8e0" stop-opacity="0.35"></stop>' +
+    '<stop offset="100%" stop-color="#3fb8e0" stop-opacity="0.02"></stop>' +
+    "</linearGradient></defs>" +
+    ejes + lineaAhora + mediana +
+    '<path class="area" d="' + area + '"></path>' +
+    '<path class="linea-altura" d="' + d + '"></path>' +
+    "</svg>";
+}
+
+function dibujarNivel(curva) {
+  const caja = $("#agua-grafico");
+  if (!curva || curva.length < 4) {
+    caja.innerHTML = '<p class="nota">Sin datos de nivel.</p>';
+    return;
+  }
+  const W = 900, H = 260, ML = 44, MR = 12, MT = 16, MB = 46;
+  const ancho = W - ML - MR, alto = H - MT - MB;
+
+  // Nivel y batido son porcentajes: comparten eje, con el cero marcado.
+  const valores = curva.map((p) => p.nivel).concat([0]);
+  let min = Math.min(...valores), max = Math.max(...valores);
+  const margen = Math.max(12, (max - min) * 0.2);
+  min = Math.max(-100, min - margen);
+  max = Math.min(100, max + margen);
+  if (max - min < 20) { min -= 10; max += 10; }
+
+  const t0 = fecha(curva[0].t).getTime();
+  const t1 = fecha(curva[curva.length - 1].t).getTime();
+  const x = (tm) => ML + ((tm - t0) / (t1 - t0)) * ancho;
+  const y = (v) => MT + alto - ((v - min) / (max - min)) * alto;
+
+  let d = "";
+  curva.forEach((p, i) => {
+    d += (i ? "L" : "M") + x(fecha(p.t).getTime()).toFixed(1) + " " +
+         y(p.nivel).toFixed(1) + " ";
+  });
+  const y0 = y(0);
+  const area = d + "L" + x(t1).toFixed(1) + " " + y0.toFixed(1) +
+    " L" + x(t0).toFixed(1) + " " + y0.toFixed(1) + " Z";
+
+  let batido = "";
+  curva.forEach((p, i) => {
+    batido += (i ? "L" : "M") + x(fecha(p.t).getTime()).toFixed(1) + " " +
+      y(p.batido).toFixed(1) + " ";
+  });
+
+  let ejes = "";
+  for (let i = 0; i <= 4; i++) {
+    const val = min + ((max - min) * i) / 4;
+    const yy = y(val);
+    ejes += '<line class="eje" x1="' + ML + '" y1="' + yy.toFixed(1) +
+      '" x2="' + (W - MR) + '" y2="' + yy.toFixed(1) + '"></line>' +
+      '<text class="texto-eje" x="' + (ML - 6) + '" y="' + (yy + 3).toFixed(1) +
+      '" text-anchor="end">' + Math.round(val) + "%</text>";
+  }
+  for (let h = 0; h <= 48; h += 6) {
+    const tm = t0 + h * 3600 * 1000;
+    if (tm > t1) break;
+    const et = new Date(tm);
+    ejes += '<text class="texto-eje" x="' + x(tm).toFixed(1) + '" y="' +
+      (H - MB + 18) + '" text-anchor="middle">' + hhmm(et.toISOString()) +
+      "</text>";
+    if (et.getHours() === 0) {
+      ejes += '<text class="texto-eje" x="' + x(tm).toFixed(1) + '" y="' +
+        (H - MB + 32) + '" text-anchor="middle" fill="#8fa8bb">' +
+        diaCorto(et.toISOString()) + "</text>";
+    }
+  }
+
+  const ahoraX = x(Date.now());
+  const lineaAhora = (Date.now() > t0 && Date.now() < t1)
+    ? '<line class="ahora-linea" x1="' + ahoraX.toFixed(1) + '" y1="' + MT +
+      '" x2="' + ahoraX.toFixed(1) + '" y2="' + (MT + alto) + '"></line>' : "";
+
+  caja.innerHTML =
+    '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" ' +
+    'role="img" aria-label="Nivel del agua en la costa y batido">' +
     "<defs><linearGradient id=\"degradadoAltura\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">" +
     '<stop offset="0%" stop-color="#3fb8e0" stop-opacity="0.35"></stop>' +
     '<stop offset="100%" stop-color="#3fb8e0" stop-opacity="0.02"></stop>' +
     "</linearGradient></defs>" +
     ejes + lineaAhora +
+    '<line class="linea-cero" x1="' + ML + '" y1="' + y0.toFixed(1) +
+    '" x2="' + (W - MR) + '" y2="' + y0.toFixed(1) + '"></line>' +
     '<path class="area" d="' + area + '"></path>' +
-    '<path class="linea-corriente" d="' + corr + '"></path>' +
     '<path class="linea-altura" d="' + d + '"></path>' +
-    marcas.join("") +
+    '<path class="linea-batido" d="' + batido + '"></path>' +
     "</svg>";
 }
+
+/* ------------------------------------------------------------------ luna */
 
 function renderLuna(d) {
   const l = d.luna.actual;
@@ -615,8 +1100,8 @@ function renderLuna(d) {
       const vieneDeAyer = p.inicio.slice(0, 10) < hoy.fecha;
       const etiquetaHora = (vieneDeAyer ? "desde ayer " + hhmm(p.inicio)
         : hhmm(p.inicio)) + " – " + hhmm(p.fin);
-      return '<div class="tramo ' + (p.tipo === "mayor" ? "mayor" : "menor") + '">' +
-      '<div class="tipo">' + (p.tipo === "mayor" ? "Período mayor" :
+      return '<div class="tramo ' + (p.tipo === "mayor" ? "mayor" : "menor") +
+      '"><div class="tipo">' + (p.tipo === "mayor" ? "Período mayor" :
         "Período menor") + "</div>" +
       '<div class="hora">' + esc(etiquetaHora) + "</div>" +
       '<div class="causa">' + esc(p.causa) + "</div></div>";
@@ -629,7 +1114,7 @@ function renderLuna(d) {
     "<th>Tránsito</th><th>Sale sol</th><th>Se pone</th><th>Fase</th></tr></thead>"];
   let cuerpo = "<tbody>";
   (d.luna.dias || []).forEach((x) => {
-    cuerpo += "<tr><td class=\"fuerte\">" + esc(diaCorto(x.fecha + "T12:00")) +
+    cuerpo += '<tr><td class="fuerte">' + esc(diaCorto(x.fecha + "T12:00")) +
       "</td><td>" + esc(hhmm(x.salida_luna)) + "</td><td>" +
       esc(hhmm(x.puesta_luna)) + '</td><td class="debil">' +
       esc(hhmm(x.transito)) + "</td><td>" + esc(hhmm(x.salida_sol)) +
@@ -666,15 +1151,17 @@ function dibujoLuna(angulo, r) {
     "</svg>";
 }
 
+/* --------------------------------------------------------- notas y enlaces */
+
 function renderNotas(d) {
   const notas = (d.notas && d.notas.notas) || [];
   $("#sello-notas").textContent = notas.length + " notas";
   if (!notas.length) {
-    $("#notas").innerHTML =
+    $("#lista-notas").innerHTML =
       '<li><p class="nota">No se pudieron traer notas.</p></li>';
     return;
   }
-  $("#notas").innerHTML = notas.map((n) => {
+  $("#lista-notas").innerHTML = notas.map((n) => {
     const f = fecha(n.fecha);
     const cuando = f ? diaCorto(n.fecha) + " " + hhmm(n.fecha) : "";
     return '<li><a href="' + esc(n.url) + '" target="_blank" rel="noopener">' +
@@ -690,19 +1177,38 @@ function renderEnlaces(d) {
     esc(e.titulo) + " ↗</a>").join("");
 }
 
+function renderDiagnostico(d) {
+  const partes = [];
+  partes.push(d._estatico || d._origen === "github"
+    ? "archivo estático de GitHub Pages" : "servidor local");
+  partes.push("actualizado " + hhmm(d.generado));
+  if (d.clima.modelos) partes.push("modelos: " + d.clima.modelos.join(" + "));
+  if (d.errores && d.errores.length) {
+    partes.push("avisos: " + d.errores.join(" · "));
+  }
+  $("#diagnostico").textContent = partes.join(" · ");
+  $("#pie-fuentes").textContent =
+    "Datos: Open-Meteo (ECMWF/GFS)" +
+    (d.agua.tipo === "marea" ? ", tide-forecast.com" : "") +
+    (d.agua.tipo === "rio" ? ", GloFAS (Copernicus)" : "") +
+    ", cálculo astronómico propio. Generado " + hhmm(d.generado) + " hs.";
+}
+
+/* ---------------------------------------------------------- pesos y especie */
+
 function renderEspecies(d) {
   const sel = $("#especie");
-  if (sel.options.length) return;
   const especies = d.pique.especies || {};
   sel.innerHTML = Object.keys(especies).map((k) =>
     '<option value="' + esc(k) + '">' + esc(especies[k]) + "</option>").join("");
   sel.value = d.pique.especie;
-  sel.addEventListener("change", () => {
-    estado.especie = sel.value;
-    localStorage.setItem("especie", sel.value);
-    estado.horaSel = null;
-    cargar(false);
-  });
+  // El archivo publicado viene calculado para una sola especie.
+  sel.disabled = !!d._estatico;
+  sel.title = d._estatico
+    ? "La versión publicada viene calculada para " +
+      (especies[d.pique.especie] || d.pique.especie) +
+      ". Corré el servidor en tu compu para cambiarla."
+    : "";
 }
 
 function renderPesos(d) {
@@ -717,13 +1223,22 @@ function renderPesos(d) {
       '" data-clave="' + esc(f.clave) + '"></div>';
   }).join("");
 
+  const fijo = !!d._estatico;
   document.querySelectorAll("#pesos input").forEach((inp) => {
+    if (fijo) inp.disabled = true;
     inp.addEventListener("input", () => {
       const et = document.querySelector(
         '#pesos .valor[data-clave="' + inp.dataset.clave + '"]');
       if (et) et.textContent = Number(inp.value).toFixed(2);
     });
   });
+  const boton = $("#guardar-pesos");
+  if (boton) {
+    boton.disabled = fijo;
+    boton.title = fijo
+      ? "En la versión publicada los pesos no se pueden guardar"
+      : "";
+  }
 }
 
 async function guardarPesos() {
@@ -734,7 +1249,8 @@ async function guardarPesos() {
   const boton = $("#guardar-pesos");
   boton.disabled = true;
   try {
-    const r = await fetch("api/pesos", {
+    const qs = "?lugar=" + encodeURIComponent(estado.lugar);
+    const r = await fetch("api/pesos" + qs, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pesos }),
@@ -742,10 +1258,9 @@ async function guardarPesos() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     estado.horaSel = null;
     await cargar(false);
+    avisar("Pesos guardados para " + LUGARES[estado.lugar].nombre);
   } catch (e) {
-    $("#cinta").innerHTML =
-      '<span class="punto-alerta">No pude guardar los pesos: ' +
-      esc(e.message) + "</span>";
+    avisar("No pude guardar los pesos: " + e.message);
   } finally {
     boton.disabled = false;
   }
@@ -771,10 +1286,11 @@ function avisar(texto) {
 
 function mensajeCompartir() {
   const d = estado.datos;
-  const partes = ["🎣 Pesca en los malecones de Berisso"];
+  const partes = ["🎣 Pesca en " +
+    ((d && d.lugar && d.lugar.nombre) || LUGARES[estado.lugar].nombre)];
   if (d) {
     const a = d.pique.ahora;
-    const m = d.marea.estado || {};
+    const agua = d.agua.estado || {};
     const l = d.luna.actual;
     partes.push("Ahora: " + a.puntaje + "/100 (" + a.etiqueta + ")");
     const mejor = (d.pique.ventanas || [])[0];
@@ -783,9 +1299,15 @@ function mensajeCompartir() {
         hhmm(mejor.inicio) + "–" + hhmm(mejor.fin) + " (" +
         mejor.puntaje + "/100)");
     }
-    if (m.altura != null) {
-      partes.push("Marea: " + sentidoTexto(m.sentido) + " " +
-        num(m.altura, 2) + " m · correntada " + num(m.correntada) + "%");
+    if (d.agua.tipo === "marea" && agua.altura != null) {
+      partes.push("Marea: " + sentidoTexto(agua.sentido) + " " +
+        num(agua.altura, 2) + " m · correntada " + num(agua.correntada) + "%");
+    } else if (d.agua.tipo === "rio" && agua.caudal != null) {
+      partes.push("Río: " + miles(agua.caudal) + " m³/s (" +
+        (agua.nivel_texto || "") + ")");
+    } else if (d.agua.tipo === "laguna" && agua.nivel != null) {
+      partes.push("Laguna: nivel " + num(agua.nivel) + "% (" +
+        (agua.nivel_texto || "") + ") · batido " + num(agua.batido) + "%");
     }
     partes.push("Luna: " + l.nombre.toLowerCase() + ", " +
       num(l.iluminacion * 100) + "%");
@@ -794,11 +1316,13 @@ function mensajeCompartir() {
 }
 
 async function compartir() {
-  const url = location.origin + location.pathname;
+  const url = location.origin + location.pathname +
+    "?lugar=" + encodeURIComponent(estado.lugar);
   const texto = mensajeCompartir();
+  const titulo = "Pesca en " + LUGARES[estado.lugar].nombre;
   if (navigator.share) {
     try {
-      await navigator.share({ title: "Pesca en Berisso", text: texto, url });
+      await navigator.share({ title: titulo, text: texto, url });
       return;
     } catch (e) {
       if (e && e.name === "AbortError") return;
@@ -829,7 +1353,6 @@ function yaInstalada() {
 function prepararInstalacion() {
   const boton = $("#instalar");
   if (!boton) return;
-
   if (yaInstalada()) return;
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -860,129 +1383,84 @@ function prepararInstalacion() {
       instalacion = null;
       return;
     }
-    avisar("En iPhone: tocá Compartir y elegí «Agregar a pantalla de inicio»");
+    if (boton.dataset.ios) {
+      avisar("En iPhone: tocá Compartir ↑ y después «Agregar a inicio»");
+      return;
+    }
+    avisar("Buscá «Instalar app» en el menú del navegador");
   });
-}
-
-function diagnostico(d) {
-  const caja = $("#diagnostico");
-  if (!caja) return;
-  const origen = d._origen === "cache"
-    ? "datos guardados (sin conexión)"
-    : "datos frescos de internet";
-  let sw = "sin service worker";
-  if ("serviceWorker" in navigator) {
-    sw = navigator.serviceWorker.controller ? "app instalada" : "instalando";
-  }
-  const m = d.marea || {};
-  const dias = Object.keys(m.dias || {}).length;
-  const marea = m.error
-    ? "sin tabla: " + m.error
-    : dias + " días (" + (m.origen === "modelo" ? "estimada" : "oficial") + ")";
-  const cuando = (d.generado || "").slice(11, 16);
-  caja.textContent = origen + " · generado " + cuando + " · marea: " + marea +
-    " · " + sw + " · " + location.origin;
-
-  // El estado real del service worker se consulta aparte porque es asíncrono
-  if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) {
-    navigator.serviceWorker.getRegistration().then((reg) => {
-      if (!reg) { caja.textContent += " · sw: no registrado"; return; }
-      const estado = reg.active ? "activo" : (reg.waiting ? "esperando"
-        : (reg.installing ? "instalando" : "sin estado"));
-      caja.textContent += " · sw: " + estado;
-    }).catch(() => {});
-  }
-}
-
-/* Copia del último tablero en el propio navegador. Sirve para abrir sin
-   señal aunque el service worker no esté disponible. */
-const CLAVE_ULTIMO = "pesca.ultimo";
-
-function guardarUltimo(datos) {
-  try {
-    localStorage.setItem(CLAVE_ULTIMO, JSON.stringify({
-      cuando: Date.now(), datos: datos,
-    }));
-  } catch (e) {
-    // Sin espacio o modo privado: seguimos sin copia local
-  }
-}
-
-function leerUltimo() {
-  try {
-    const crudo = localStorage.getItem(CLAVE_ULTIMO);
-    if (!crudo) return null;
-    const guardado = JSON.parse(crudo);
-    if (!guardado || !guardado.datos) return null;
-    // Más de 3 días es demasiado viejo para pescar con eso
-    if (Date.now() - guardado.cuando > 3 * 24 * 3600 * 1000) return null;
-    return guardado.datos;
-  } catch (e) {
-    return null;
-  }
-}
-
-/* En el servidor propio los datos salen de /api/datos. Publicado como sitio
-   estático (GitHub Pages) ese endpoint no existe y la app usa datos.json,
-   que deja actualizado una tarea automática. */
-async function pedirDatos(params) {
-  const consulta = params && params.toString() ? "?" + params.toString() : "";
-  try {
-    const r = await fetch("api/datos" + consulta);
-    if (r.ok) return r;
-  } catch (e) {
-    // no hay servidor: probamos el archivo estático
-  }
-  return fetch("datos.json" + consulta, { cache: "no-store" });
-}
-
-function marcarIndice() {
-  const enlaces = Array.from(document.querySelectorAll(".indice a"));
-  if (!enlaces.length || !("IntersectionObserver" in window)) return;
-  const observador = new IntersectionObserver((entradas) => {
-    entradas.forEach((e) => {
-      if (!e.isIntersecting) return;
-      enlaces.forEach((a) =>
-        a.classList.toggle("activo", a.getAttribute("href") === "#" + e.target.id));
-    });
-  }, { rootMargin: "-40% 0px -55% 0px" });
-  document.querySelectorAll("main section[id]").forEach((s) => observador.observe(s));
 }
 
 function registrarServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
-  const seguro = location.protocol === "https:" ||
-    ["localhost", "127.0.0.1"].includes(location.hostname);
-  if (!seguro) return;  // por http en la red local el navegador no lo permite
-  navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
+  });
 }
 
-/* -------------------------------------------------------------------- init */
+/* ---------------------------------------------------------- índice y arranque */
+
+function marcarIndice() {
+  const enlaces = Array.from(document.querySelectorAll(".indice a"));
+  const secciones = enlaces
+    .map((a) => document.querySelector(a.getAttribute("href")))
+    .filter(Boolean);
+  if (!("IntersectionObserver" in window) || !secciones.length) return;
+  const observador = new IntersectionObserver((entradas) => {
+    entradas.forEach((e) => {
+      if (!e.isIntersecting) return;
+      enlaces.forEach((a) => a.classList.toggle(
+        "activo", a.getAttribute("href") === "#" + e.target.id));
+    });
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  secciones.forEach((s) => observador.observe(s));
+}
+
+function enlazarPestanas() {
+  document.querySelectorAll("#lugares a").forEach((a) => {
+    a.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ||
+          ev.button !== 0) return;
+      ev.preventDefault();
+      cambiarLugar(a.dataset.lugar);
+    });
+  });
+  window.addEventListener("popstate", () => {
+    const id = lugarDeUrl();
+    if (id !== estado.lugar) cambiarLugar(id, false);
+  });
+}
 
 function iniciar() {
-  estado.especie = localStorage.getItem("especie") || null;
+  estado.lugar = lugarDeUrl();
+  estado.especie = leerEspecie(estado.lugar);
+  marcarPestana(estado.lugar);
+  enlazarPestanas();
+
   $("#refrescar").addEventListener("click", () => cargar(true));
   $("#guardar-pesos").addEventListener("click", guardarPesos);
   $("#compartir").addEventListener("click", compartir);
+  $("#especie").addEventListener("change", cambiarEspecie);
 
   prepararInstalacion();
   registrarServiceWorker();
+  marcarIndice();
 
   const detalles = document.querySelector(".plegable");
   if (detalles) {
     detalles.addEventListener("toggle", () => {
       const iframe = $("#windy");
-      if (detalles.open && iframe && !iframe.src) {
+      if (detalles.open && iframe && !iframe.src && iframe.dataset.src) {
         iframe.src = iframe.dataset.src;
       }
     });
   }
 
-  marcarIndice();
   cargar(false);
-  // Refresco suave cada 10 minutos (usa caché del servidor, no golpea las fuentes)
-  setInterval(() => { if (!document.hidden && !estado.cargando) cargar(false); },
-    10 * 60 * 1000);
+  // Refresco suave cada 10 minutos (usa la caché del servidor).
+  setInterval(() => {
+    if (!document.hidden && !estado.cargando) cargar(false);
+  }, 10 * 60 * 1000);
 }
 
 document.addEventListener("DOMContentLoaded", iniciar);

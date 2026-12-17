@@ -12,6 +12,7 @@ corriente: máxima a media marea, nula en las paradas.
 
 import json
 import math
+import os
 import re
 from datetime import datetime, timedelta
 
@@ -138,7 +139,50 @@ def _limpiar_extremos(candidatos, min_sep_h=3.0, min_amplitud=0.08):
     return limpios
 
 
-def _desde_openmeteo(tz):
+def ruta_oficial(lugar):
+    """Dónde queda guardada la tabla oficial que se trae a mano."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "oficiales", "%s-mareas.json" % lugar["id"])
+
+
+def guardar_oficial(lugar, eventos):
+    """Deja la tabla oficial en el proyecto, para no depender de la red."""
+    ruta = ruta_oficial(lugar)
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump({"estacion": lugar["marea"]["estacion"],
+                   "actualizado": datetime.now(tz=util.zona(lugar["tz"])).isoformat(
+                       timespec="minutes"),
+                   "eventos": _serializar(eventos)}, f,
+                  ensure_ascii=False, separators=(",", ":"))
+    return ruta
+
+
+def _desde_archivo(lugar, tz, ahora=None):
+    """Lee la tabla oficial guardada, si sigue cubriendo la fecha de hoy.
+
+    Una descarga de tide-forecast trae ~30 días, así que alcanza para varias
+    semanas aunque después la fuente no se pueda leer.
+    """
+    ruta = ruta_oficial(lugar)
+    if not os.path.isfile(ruta):
+        return None
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            datos = json.load(f)
+        eventos = _deserializar(datos.get("eventos") or [], tz)
+    except Exception:  # noqa: BLE001
+        return None
+    if len(eventos) < 4:
+        return None
+    ahora = ahora or datetime.now(tz)
+    # Sirve solo si la tabla abarca el momento actual
+    if not (eventos[0]["t"] <= ahora <= eventos[-1]["t"]):
+        return None
+    return eventos
+
+
+def _desde_openmeteo(lugar, tz):
     """Respaldo: extremos deducidos de la curva de nivel del mar del modelo.
 
     Se usa solo si la tabla oficial no se puede leer. Las alturas quedan
@@ -148,7 +192,7 @@ def _desde_openmeteo(tz):
     url = ("https://marine-api.open-meteo.com/v1/marine?latitude=%.4f"
            "&longitude=%.4f&hourly=sea_level_height_msl&timezone=%s"
            "&forecast_days=7"
-           % (config.LUGAR["lat"], config.LUGAR["lon"], config.LUGAR["tz"]))
+           % (lugar["lat"], lugar["lon"], lugar["tz"]))
     datos = json.loads(util.http_get(url, timeout=25))
     horas = (datos.get("hourly") or {}).get("time") or []
     alturas = (datos.get("hourly") or {}).get("sea_level_height_msl") or []
@@ -179,26 +223,34 @@ def _desde_openmeteo(tz):
     return eventos
 
 
-def cargar(tz, forzar=False):
-    """Eventos de marea, con caché y respaldo si la fuente falla."""
+def cargar(lugar, forzar=False):
+    """Eventos de marea, con caché por lugar y respaldo si la fuente falla."""
+    tz = util.zona(lugar["tz"])
+    fuente = lugar["marea"]
+
     def productor():
         error_oficial = None
         try:
-            html = util.http_get(config.MAREAS["url"], timeout=30)
+            html = util.http_get(fuente["url"], timeout=30)
             eventos = parsear(html, tz)
             origen = "oficial"
         except Exception as e:  # noqa: BLE001
             eventos = None
-            origen = "modelo"
+            origen = "guardada"
             error_oficial = str(e)
         if not eventos:
-            eventos = _desde_openmeteo(tz)
-        return {"estacion": config.MAREAS["estacion"],
+            # Segunda oportunidad: la tabla oficial que dejamos guardada
+            eventos = _desde_archivo(lugar, tz)
+        if not eventos:
+            origen = "modelo"
+            eventos = _desde_openmeteo(lugar, tz)
+        return {"estacion": fuente["estacion"],
                 "eventos": _serializar(eventos),
                 "origen": origen,
                 "error_oficial": error_oficial}
 
-    datos, meta = util.obtener("mareas", config.TTL["mareas"], productor, forzar)
+    datos, meta = util.obtener("%s-mareas" % lugar["id"], config.TTL["mareas"],
+                               productor, forzar)
     meta = dict(meta)
     meta["origen_datos"] = datos.get("origen", "oficial")
     if datos.get("error_oficial"):

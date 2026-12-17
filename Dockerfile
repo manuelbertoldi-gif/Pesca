@@ -1,4 +1,4 @@
-# Tablero de pesca de Berisso — imagen mínima, sin dependencias externas
+# Tablero de pesca (cuatro puntos) — imagen mínima, sin dependencias
 FROM python:3.12-slim
 
 WORKDIR /app

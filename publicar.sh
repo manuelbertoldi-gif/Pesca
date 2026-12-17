@@ -17,7 +17,7 @@ git add -A
 if ! git diff --cached --quiet 2>/dev/null; then
   git -c user.name="${GIT_AUTHOR_NAME:-Pesca}" \
       -c user.email="${GIT_AUTHOR_EMAIL:-pesca@local}" \
-      commit -qm "Tablero de pesca de Berisso"
+      commit -qm "Tablero de pesca (cuatro puntos)"
   echo "· Cambios guardados en un commit"
 else
   echo "· No había cambios nuevos para guardar"

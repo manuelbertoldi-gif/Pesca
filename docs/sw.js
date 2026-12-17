@@ -1,22 +1,21 @@
-/* Service worker del tablero de pesca.
-   Guarda el tablero para que abra sin señal en el malecón y para que se pueda
-   instalar como app.
+/* Service worker del tablero de pesca (cuatro puntos).
+   Guarda el tablero para que abra sin señal y para que se pueda instalar como
+   app.
 
    Todo se resuelve relativo a donde vive este archivo, así funciona igual
    servido desde la raíz (servidor propio) o desde una subcarpeta
    (GitHub Pages: /Pesca/). */
 
-const VERSION = "pesca-v2";
+const VERSION = "pesca-v4";
 const CACHE_ESTATICO = VERSION + "-estatico";
 const CACHE_DATOS = VERSION + "-datos";
 
 // Base absoluta de la app, con barra final.
 const BASE = new URL("./", self.location.href).href;
-const CLAVE_ULTIMO = BASE + "__ultimo";
 
-// Fuente con servidor propio y fuente estática (GitHub Pages).
-const DATOS_SERVIDOR = BASE + "api/datos";
-const DATOS_ESTATICO = BASE + "datos.json";
+const IDS = ["berisso", "gualeguaychu", "hinojo", "agustina"];
+const DATOS_ESTATICO = (id) => BASE + "datos/" + id + ".json";
+const DATOS_SERVIDOR = (id) => BASE + "api/datos?lugar=" + id;
 
 const CAPARAZON = [
   BASE,
@@ -40,31 +39,27 @@ self.addEventListener("install", (evento) => {
   })());
 });
 
-/* Busca el tablero en la fuente que exista: el servidor propio o el archivo
-   que publica la tarea automática. */
-async function pedirDatos() {
-  for (const url of [DATOS_SERVIDOR, DATOS_ESTATICO]) {
-    try {
-      const respuesta = await fetch(url, { cache: "no-store" });
-      if (respuesta && respuesta.ok) return respuesta;
-    } catch (e) {
-      // probamos la siguiente
-    }
-  }
-  return null;
-}
+/* Guarda los datos de los cuatro puntos apenas se activa. Sin esto, la
+   primera visita no deja datos y al quedarse sin señal la app abriría vacía.
 
-/* Guarda el tablero apenas se instala. Sin esto, la primera visita no deja
-   datos y al quedarse sin señal la app abriría vacía. */
+   En GitHub Pages existe datos/<id>.json; con el servidor propio también,
+   porque la tarea de publicación los genera. Si no están, se prueba la API. */
 async function calentarDatos() {
-  try {
-    const respuesta = await pedirDatos();
-    if (!respuesta) return;
-    const cache = await caches.open(CACHE_DATOS);
-    await cache.put(CLAVE_ULTIMO, respuesta.clone());
-  } catch (e) {
-    // Sin red en el momento de instalar: se guardará en la primera visita
-  }
+  const cache = await caches.open(CACHE_DATOS);
+  await Promise.all(IDS.map(async (id) => {
+    for (const url of [DATOS_ESTATICO(id), DATOS_SERVIDOR(id)]) {
+      try {
+        if (await cache.match(url)) return;
+        const respuesta = await fetch(url, { cache: "no-store" });
+        if (respuesta && respuesta.ok) {
+          await cache.put(url, respuesta.clone());
+          return;
+        }
+      } catch (e) {
+        // probamos la siguiente fuente
+      }
+    }
+  }));
 }
 
 self.addEventListener("activate", (evento) => {
@@ -85,6 +80,34 @@ function respuestaJson(datos, estado) {
   });
 }
 
+/* Devuelve el lugar pedido y, si no se puede, el archivo estático guardado. */
+async function respaldoEstatico(peticion, cache) {
+  const url = new URL(peticion.url);
+  let id = url.searchParams.get("lugar");
+  const enRuta = url.pathname.match(/\/datos\/([a-z]+)\.json$/);
+  if (!id && enRuta) id = enRuta[1];
+  if (!id) id = "berisso";
+
+  // Si el pedido era justo el archivo estático, puede estar cacheado tal cual.
+  const guardado = await cache.match(peticion);
+  if (guardado) return guardado;
+
+  for (const destino of [DATOS_ESTATICO(id), DATOS_SERVIDOR(id)]) {
+    const otro = await cache.match(destino);
+    if (otro) return otro;
+    try {
+      const respuesta = await fetch(destino, { cache: "no-store" });
+      if (respuesta && respuesta.ok) {
+        await cache.put(destino, respuesta.clone());
+        return respuesta;
+      }
+    } catch (e) {
+      // seguimos con el próximo
+    }
+  }
+  return null;
+}
+
 async function datosDelTablero(peticion) {
   const cache = await caches.open(CACHE_DATOS);
   let respuesta = null;
@@ -93,28 +116,17 @@ async function datosDelTablero(peticion) {
   } catch (e) {
     respuesta = null;
   }
-  // Sin servidor (GitHub Pages) el pedido da 404: buscamos el archivo estático.
-  if (!respuesta || !respuesta.ok) {
-    respuesta = await pedirDatos();
-  }
+  // Sin servidor (GitHub Pages) el pedido a la API da 404.
   if (respuesta && respuesta.ok) {
-    cache.put(CLAVE_ULTIMO, respuesta.clone());
+    cache.put(peticion, respuesta.clone());
     return respuesta;
   }
 
-  const guardado = await cache.match(CLAVE_ULTIMO);
-  if (!guardado) {
-    return respuestaJson(
-      { error: "Sin conexión y sin datos guardados todavía" }, 503);
-  }
-  const cuerpo = await guardado.text();
-  return new Response(cuerpo, {
-    status: 200,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "X-Tablero-Cache": "1",
-    },
-  });
+  const respaldo = await respaldoEstatico(peticion, cache);
+  if (respaldo) return respaldo;
+
+  return respuestaJson(
+    { error: "Sin conexión y sin datos guardados todavía" }, 503);
 }
 
 async function navegacion(peticion) {
@@ -125,14 +137,15 @@ async function navegacion(peticion) {
     return (await cache.match(BASE + "index.html")) ||
            (await cache.match(BASE)) ||
            new Response("<h1>Sin conexión</h1>", {
-             status: 503, headers: { "Content-Type": "text/html; charset=utf-8" },
+             status: 503,
+             headers: { "Content-Type": "text/html; charset=utf-8" },
            });
   }
 }
 
 /* El código de la app cambia seguido: se pide a la red y, si no hay, se usa
    lo guardado. Los íconos sí van directo del caché. */
-const CASCARA = [BASE + "app.js", BASE + "estilos.css"];
+const CASCARA = [BASE + "app.js", BASE + "estilos.css", BASE + "index.html"];
 
 async function estatico(peticion) {
   const cache = await caches.open(CACHE_ESTATICO);
@@ -156,7 +169,12 @@ async function estatico(peticion) {
 
 function esPedidoDeDatos(url) {
   return url.pathname.endsWith("/api/datos") ||
-         url.pathname.endsWith("/datos.json");
+         /\/datos\/[a-z]+\.json$/.test(url.pathname);
+}
+
+// Solo se interceptan los archivos propios de la app; el resto pasa derecho.
+function esDelCaparazon(url) {
+  return /\.(css|js|png|ico|svg|webmanifest)$/.test(url.pathname);
 }
 
 self.addEventListener("fetch", (evento) => {
@@ -176,5 +194,7 @@ self.addEventListener("fetch", (evento) => {
     return;
   }
 
-  evento.respondWith(estatico(peticion));
+  if (esDelCaparazon(url)) {
+    evento.respondWith(estatico(peticion));
+  }
 });

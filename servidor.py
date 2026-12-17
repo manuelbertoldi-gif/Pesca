@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Servidor del tablero de pesca de Berisso.
+"""Servidor del tablero de pesca (los cuatro puntos).
 
 Uso:
     python3 servidor.py                 # http://127.0.0.1:8765
@@ -9,6 +9,7 @@ Uso:
 """
 
 import argparse
+import errno
 import gzip
 import json
 import mimetypes
@@ -21,7 +22,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from pesca import config, servicio
+from pesca import config, lugares, servicio
 
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
@@ -38,16 +39,17 @@ _CACHE_LOCK = threading.Lock()
 _TTL = 120  # segundos
 
 
-def datos(especie, forzar):
-    clave = (especie, _huella_pesos(), forzar)
+def datos(lugar_id, especie, forzar):
+    clave = (lugar_id, especie, _huella_pesos(lugar_id), forzar)
     ahora = time.time()
     with _CACHE_LOCK:
         guardado = _CACHE.get(clave)
         if guardado and ahora - guardado[0] < _TTL:
             return guardado[1], guardado[2]
 
-    pesos = servicio.leer_pesos()
-    resultado = servicio.construir(forzar=forzar, especie=especie, pesos=pesos)
+    pesos = servicio.leer_pesos(lugar_id)
+    resultado = servicio.construir(lugar_id=lugar_id, forzar=forzar,
+                                   especie=especie, pesos=pesos)
 
     with _CACHE_LOCK:
         _CACHE.clear()
@@ -55,15 +57,15 @@ def datos(especie, forzar):
     return resultado, "red"
 
 
-def _huella_pesos():
+def _huella_pesos(lugar_id):
     try:
-        return json.dumps(servicio.leer_pesos(), sort_keys=True)
+        return json.dumps(servicio.leer_pesos(lugar_id), sort_keys=True)
     except Exception:  # noqa: BLE001
         return "{}"
 
 
 class Manejador(BaseHTTPRequestHandler):
-    server_version = "TableroPesca/1.0"
+    server_version = "TableroPesca/2.0"
 
     def log_message(self, formato, *args):
         if args and str(args[1]) not in ("200", "304"):
@@ -107,6 +109,19 @@ class Manejador(BaseHTTPRequestHandler):
     def _error(self, codigo, mensaje):
         self._json({"error": mensaje}, codigo)
 
+    def _lugar(self, consulta):
+        """Lugar pedido en la URL (o el primero). Devuelve (lugar, respuesta)."""
+        pedido = (consulta.get("lugar") or [None])[0]
+        if pedido and not lugares.existe(pedido):
+            self._error(404, "no existe el lugar %r; los que hay: %s"
+                        % (pedido, ", ".join(lugares.ORDEN)))
+            return None, False
+        try:
+            return lugares.obtener(pedido), True
+        except KeyError as e:
+            self._error(404, str(e))
+            return None, False
+
     def _archivo(self, ruta):
         base = os.path.realpath(config.DIR_WEB)
         destino = os.path.realpath(os.path.join(base, ruta.lstrip("/")))
@@ -125,8 +140,6 @@ class Manejador(BaseHTTPRequestHandler):
         ruta_publica = "/" + os.path.relpath(destino, base).replace(os.sep, "/")
         if ruta_publica.endswith(CACHE_LARGO):
             cache = "public, max-age=604800"
-        elif ruta_publica in SIN_CACHE or ruta_publica.startswith("/api/"):
-            cache = "no-cache"
         else:
             cache = "no-cache"
 
@@ -148,29 +161,53 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta in ("/", "/index.html"):
             return self._archivo("index.html")
 
+        if ruta == "/api/lugares":
+            return self._json({"lugares": [
+                {"id": l["id"], "nombre": l["nombre"], "corto": l["corto"],
+                 "menu": l["menu"], "detalle": l["detalle"],
+                 "tipo": l["tipo"], "lat": l["lat"], "lon": l["lon"]}
+                for l in lugares.lista()]})
+
         if ruta == "/api/datos":
+            lugar, ok = self._lugar(consulta)
+            if not ok:
+                return
             especie = (consulta.get("especie") or [None])[0]
             forzar = (consulta.get("forzar") or ["0"])[0] in ("1", "true", "si")
             try:
-                paquete, origen = datos(especie, forzar)
+                paquete, origen = datos(lugar["id"], especie, forzar)
             except Exception as e:  # noqa: BLE001
                 return self._error(500, "No se pudo armar el tablero: %s" % e)
             paquete["_origen"] = origen
             return self._json(paquete)
 
         if ruta == "/api/pesos":
-            return self._json({"pesos": servicio.leer_pesos(),
-                               "base": config.PESOS_BASE})
+            lugar, ok = self._lugar(consulta)
+            if not ok:
+                return
+            return self._json({
+                "lugar": lugar["id"],
+                "pesos": servicio.pesos_ordenados(
+                    lugar, servicio.leer_pesos(lugar["id"])),
+                "base": config.PESOS_BASE[lugar["tipo"]],
+                "factores": [{"clave": c, "nombre": n}
+                             for c, n in lugares.factores(lugar)],
+            })
 
         if ruta == "/api/salud":
-            return self._json({"ok": True, "hora": time.time()})
+            return self._json({"ok": True, "hora": time.time(),
+                               "lugares": len(lugares.ORDEN)})
 
         return self._archivo(ruta)
 
     def do_POST(self):
         partes = urllib.parse.urlparse(self.path)
+        consulta = urllib.parse.parse_qs(partes.query)
         if partes.path != "/api/pesos":
             return self._error(404, "no existe")
+        lugar, ok = self._lugar(consulta)
+        if not ok:
+            return
         try:
             largo = int(self.headers.get("Content-Length") or 0)
             cuerpo = self.rfile.read(min(largo, 65536)).decode("utf-8")
@@ -178,10 +215,11 @@ class Manejador(BaseHTTPRequestHandler):
         except (ValueError, TypeError) as e:
             return self._error(400, "JSON inválido: %s" % e)
 
-        pesos = servicio.guardar_pesos(datos_nuevos.get("pesos", datos_nuevos))
+        pesos = servicio.guardar_pesos(
+            datos_nuevos.get("pesos", datos_nuevos), lugar["id"])
         with _CACHE_LOCK:
             _CACHE.clear()
-        return self._json({"ok": True, "pesos": pesos})
+        return self._json({"ok": True, "lugar": lugar["id"], "pesos": pesos})
 
 
 def _ip_local():
@@ -197,7 +235,7 @@ def _ip_local():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Tablero de pesca de Berisso")
+    ap = argparse.ArgumentParser(description="Tablero de pesca — 4 puntos")
     puerto_env = os.environ.get("PORT")
     ap.add_argument("--puerto", type=int,
                     default=int(puerto_env) if puerto_env else 8765)
@@ -207,11 +245,23 @@ def main():
     ap.add_argument("--abrir", action="store_true", help="abrir el navegador")
     args = ap.parse_args()
 
-    servidor = ThreadingHTTPServer((args.host, args.puerto), Manejador)
+    try:
+        servidor = ThreadingHTTPServer((args.host, args.puerto), Manejador)
+    except OSError as e:
+        if e.errno == errno.EADDRINUSE:
+            print("El puerto %d ya está ocupado por otro servidor."
+                  % args.puerto, flush=True)
+            print("Cerrá el proceso viejo con:  pkill -f servidor.py",
+                  flush=True)
+            print("O arrancá en otro puerto:    python3 servidor.py "
+                  "--puerto %d" % (args.puerto + 1), flush=True)
+            raise SystemExit(1)
+        raise
     servidor.daemon_threads = True
     url = "http://%s:%d" % ("127.0.0.1" if args.host in ("0.0.0.0", "")
                             else args.host, args.puerto)
-    print("Tablero de pesca de Berisso", flush=True)
+    print("Tablero de pesca — Berisso, Gualeguaychú, Hinojo Grande, Agustina",
+          flush=True)
     print("  %s" % url, flush=True)
     if args.host == "0.0.0.0":
         ip = _ip_local()

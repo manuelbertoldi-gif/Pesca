@@ -1,12 +1,13 @@
-# Actualiza docs/datos.json cada 30 minutos para que la app publicada en
-# GitHub Pages muestre datos frescos sin necesitar un servidor.
+# Actualiza los datos de los cuatro puntos (docs/datos/*.json) cada 30
+# minutos, para que la app publicada en GitHub Pages muestre datos frescos sin
+# necesitar un servidor.
 name: Actualizar datos
 
 on:
   push:
-    # El propio robot solo toca datos.json: ignorarlo evita un bucle infinito
+    # El propio robot solo toca docs/datos: ignorarlo evita un bucle infinito
     paths-ignore:
-      - "docs/datos.json"
+      - "docs/datos/**"
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -28,14 +29,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Armar datos.json
+      - name: Armar los datos de los cuatro puntos
         run: python3 herramientas/construir_datos.py
 
       - name: Publicar cambios
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/datos.json
+          git add docs/datos
           if git diff --cached --quiet; then
             echo "Sin cambios en los datos"
             exit 0
