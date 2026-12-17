@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notas de pesca</title>
+<meta name="description" content="Últimas notas de pesca de cada punto, con medio y fecha.">
+<meta name="theme-color" content="#0b1b28">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="iconos/favicon-32.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon-180.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body class="pagina-notas">
+
+<header class="cabecera">
+  <div class="ancho cabecera-fila">
+    <div>
+      <p class="rotulo">Notas de pesca</p>
+      <h1 id="titulo-notas">Notas</h1>
+      <p class="subtitulo" id="subtitulo-notas">Cargando…</p>
+    </div>
+    <div class="cabecera-acciones">
+      <a class="boton boton-suave" id="volver" href="./">← Volver al tablero</a>
+    </div>
+  </div>
+</header>
+
+<main class="ancho">
+  <section class="tarjeta" aria-labelledby="titulo-lista">
+    <div class="titulo-fila">
+      <h2 id="titulo-lista">Últimas notas</h2>
+      <span class="sello" id="sello-notas"></span>
+    </div>
+    <p class="nota" id="nota-origen"></p>
+    <ul class="notas" id="lista-notas" aria-live="polite"></ul>
+  </section>
+</main>
+
+<script src="notas.js"></script>
+</body>
+</html>

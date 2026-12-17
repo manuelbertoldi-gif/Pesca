@@ -71,8 +71,8 @@
     <a href="#guia">Guía</a>
     <a href="#agua" id="nav-agua">Mareas</a>
     <a href="#luna">Luna</a>
-    <a href="#notas" data-panel="notas" aria-haspopup="dialog"
-       aria-controls="panel-notas" aria-expanded="false">Notas</a>
+    <a href="notas.html?lugar=berisso" id="nav-notas"
+       data-panel="notas">Notas</a>
   </nav>
 </header>
 
@@ -217,24 +217,6 @@
     <p id="pie-fuentes"></p>
   </footer>
 </main>
-
-<!-- Las notas no van dentro del tablero: se abren como panel desde el
-     índice, con #notas para poder enlazarlas. -->
-<dialog class="panel-notas" id="panel-notas"
-        aria-labelledby="titulo-panel-notas">
-  <div class="panel-cabecera">
-    <div>
-      <p class="rotulo">Notas</p>
-      <h2 id="titulo-panel-notas">Últimas notas de pesca</h2>
-    </div>
-    <div class="panel-acciones">
-      <span class="sello" id="sello-notas"></span>
-      <button class="cerrar-panel" id="cerrar-notas" type="button"
-              aria-label="Cerrar las notas">×</button>
-    </div>
-  </div>
-  <ul class="notas" id="lista-notas"></ul>
-</dialog>
 
 <noscript>
   <p class="ancho">Este tablero necesita JavaScript para mostrar los datos.</p>

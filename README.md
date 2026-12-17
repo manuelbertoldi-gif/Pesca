@@ -192,10 +192,10 @@ y subir el cambio. Cubre unas cuatro semanas; si se vence, la marea pasa a
 | **El agua** | Cambia según el punto: en Berisso, **mareas y correntada**; en Gualeguaychú, **caudal del río**; en las lagunas, **nivel y batido**. Siempre con estado actual, gráfico y tabla de 7 días. |
 | **Guía de especies** | Cómo se comporta cada pez de ese punto: mejor época, horario, temperatura, turbidez y viento que prefiere, con una nota de conducta. |
 | **Luna** | Fase, porcentaje iluminado, edad, salida y puesta, tránsito, y los períodos solunares mayores y menores (los "horarios" clásicos de actividad). |
-| **Notas** (pestaña) | Notas de pesca de la zona del punto, con medio y fecha, que abren la nota original. Se abren en un panel desde el índice; no ocupan una sección del tablero. |
+| **Notas** (pestaña) | Notas de pesca de la zona del punto, con medio y fecha, que abren la nota original. Se abren en una página aparte desde el índice; no ocupan una sección del tablero. |
 
 Las **notas** no van dentro del tablero: la pestaña **Notas** del índice abre
-un panel (también se puede enlazar directo con `#notas`).
+`notas.html?lugar=<punto>` (también se puede enlazar directo).
 
 ---
 
@@ -413,6 +413,8 @@ Pesca/
 │   ├── index.html          estructura del tablero y menú de puntos
 │   ├── estilos.css         estilos
 │   ├── app.js              lógica de la interfaz y ruteo por lugar
+│   ├── notas.html          página aparte con las notas de cada punto
+│   ├── notas.js            carga y dibuja las notas de esa página
 │   ├── manifest.webmanifest  datos para instalarlo como app
 │   ├── sw.js               service worker (funcionar sin señal)
 │   ├── datos/<id>.json     datos publicados de cada punto (los genera la tarea)

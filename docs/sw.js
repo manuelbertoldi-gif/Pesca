@@ -6,7 +6,7 @@
    servido desde la raíz (servidor propio) o desde una subcarpeta
    (GitHub Pages: /Pesca/). */
 
-const VERSION = "pesca-v5";
+const VERSION = "pesca-v6";
 const CACHE_ESTATICO = VERSION + "-estatico";
 const CACHE_DATOS = VERSION + "-datos";
 
@@ -20,8 +20,10 @@ const DATOS_SERVIDOR = (id) => BASE + "api/datos?lugar=" + id;
 const CAPARAZON = [
   BASE,
   BASE + "index.html",
+  BASE + "notas.html",
   BASE + "estilos.css",
   BASE + "app.js",
+  BASE + "notas.js",
   BASE + "manifest.webmanifest",
   BASE + "iconos/icono-192.png",
   BASE + "iconos/icono-512.png",
@@ -134,7 +136,11 @@ async function navegacion(peticion) {
     return await fetch(peticion);
   } catch (e) {
     const cache = await caches.open(CACHE_ESTATICO);
-    return (await cache.match(BASE + "index.html")) ||
+    const propia = await cache.match(peticion);
+    if (propia) return propia;
+    const esNotas = new URL(peticion.url).pathname.endsWith("/notas.html");
+    return (await cache.match(BASE + (esNotas ? "notas.html" : "index.html"))) ||
+           (await cache.match(BASE + "index.html")) ||
            (await cache.match(BASE)) ||
            new Response("<h1>Sin conexión</h1>", {
              status: 503,
@@ -145,7 +151,8 @@ async function navegacion(peticion) {
 
 /* El código de la app cambia seguido: se pide a la red y, si no hay, se usa
    lo guardado. Los íconos sí van directo del caché. */
-const CASCARA = [BASE + "app.js", BASE + "estilos.css", BASE + "index.html"];
+const CASCARA = [BASE + "app.js", BASE + "notas.js", BASE + "estilos.css",
+                 BASE + "index.html", BASE + "notas.html"];
 
 async function estatico(peticion) {
   const cache = await caches.open(CACHE_ESTATICO);

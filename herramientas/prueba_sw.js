@@ -108,6 +108,9 @@ async function main() {
     chequear("guarda app.js y estilos",
              estatico.has(ORIGEN + "/app.js")
              && estatico.has(ORIGEN + "/estilos.css"));
+    chequear("guarda la página de notas y su script",
+             estatico.has(ORIGEN + "/notas.html")
+             && estatico.has(ORIGEN + "/notas.js"));
     chequear("guarda el manifest",
              estatico.has(ORIGEN + "/manifest.webmanifest"));
     chequear("las claves del cache son absolutas",

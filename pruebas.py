@@ -766,7 +766,7 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v5" in sw)
+    chequear("el service worker subió de versión", "pesca-v6" in sw)
 
 
 def prueba_mareas_guardadas():
@@ -835,10 +835,30 @@ def prueba_estatico():
              ", ".join(repetidos))
     chequear("las notas no son una sección del tablero",
              '<section class="tarjeta" id="notas">' not in html)
-    chequear("las notas se abren como panel desde el índice",
-             'id="panel-notas"' in html and
-             'data-panel="notas"' in html and
-             'aria-haspopup="dialog"' in html)
+    chequear("las notas van a una página aparte",
+             'href="notas.html?lugar=berisso"' in html and
+             'id="nav-notas"' in html)
+    chequear("el índice no lleva el panel de notas",
+             'id="panel-notas"' not in html)
+
+    ruta_notas = os.path.join(web, "notas.html")
+    chequear("existe la página de notas", os.path.isfile(ruta_notas))
+    if os.path.isfile(ruta_notas):
+        with open(ruta_notas, encoding="utf-8") as f:
+            notas_html = f.read()
+        chequear("la página de notas tiene la lista y el volver",
+                 'id="lista-notas"' in notas_html and
+                 'id="volver"' in notas_html)
+        chequear("la página de notas usa su propio script",
+                 'src="notas.js"' in notas_html)
+
+    ruta_notas_js = os.path.join(web, "notas.js")
+    chequear("existe notas.js", os.path.isfile(ruta_notas_js))
+    if os.path.isfile(ruta_notas_js):
+        with open(ruta_notas_js, encoding="utf-8") as f:
+            notas_js = f.read()
+        chequear("notas.js lee el lugar de la URL",
+                 "?lugar=" in notas_js and "lugarDeUrl" in notas_js)
 
     with open(os.path.join(web, "app.js"), encoding="utf-8") as f:
         js = f.read()
