@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Arma los datos estáticos de los cuatro puntos en docs/datos/<id>.json.
+"""Arma los datos estáticos de los cuatro puntos en docs/datos/.
+
+El archivo <id>.json trae el tablero completo con la especie por defecto.
+El archivo <id>-especies.json trae el pique de todas las especies del punto,
+para que el selector de arriba funcione sin servidor.
 
 Lo usa la tarea automática de GitHub (cada 30 minutos) para publicar los datos
 como archivos estáticos, sin necesidad de tener un servidor corriendo.
@@ -58,21 +62,36 @@ def main():
     fallas = 0
     for lugar in elegidos:
         try:
-            datos = servicio.construir(lugar["id"], forzar=not args.sin_forzar)
+            datos = servicio.construir(
+                lugar["id"], forzar=not args.sin_forzar, variantes=True)
+            piques = datos.pop("piques_especies", {})
         except Exception as e:  # noqa: BLE001 - un punto no debe tumbar al resto
             print("%-12s FALLA: %s" % (lugar["corto"], e))
             fallas += 1
             continue
 
-        # La app publicada no puede recalcular por especie: los archivos se
-        # arman con la especie por defecto del lugar.
+        # El archivo principal queda con la especie por defecto; el de
+        # variantes trae el pique de todas las especies del lugar para que el
+        # selector funcione también en GitHub Pages.
         datos["_estatico"] = True
         destino = os.path.join(destino_base, "%s.json" % lugar["id"])
         with open(destino, "w", encoding="utf-8") as f:
             json.dump(datos, f, ensure_ascii=False, separators=(",", ":"))
         tam = os.path.getsize(destino) / 1024.0
-        print("%-12s %5.0f KB  %s" % (lugar["corto"], tam,
-                                      _resumen(lugar, datos)))
+
+        destino_var = os.path.join(destino_base,
+                                   "%s-especies.json" % lugar["id"])
+        with open(destino_var, "w", encoding="utf-8") as f:
+            json.dump({
+                "_estatico": True,
+                "generado": datos.get("generado"),
+                "especies": piques,
+            }, f, ensure_ascii=False, separators=(",", ":"))
+        tam_var = os.path.getsize(destino_var) / 1024.0
+
+        print("%-12s %5.0f KB + %4.0f KB (%d especies)  %s"
+              % (lugar["corto"], tam, tam_var, len(piques),
+                 _resumen(lugar, datos)))
         if datos.get("errores"):
             print("             avisos: %s"
                   % "; ".join(datos["errores"])[:300])

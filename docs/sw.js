@@ -6,7 +6,7 @@
    servido desde la raíz (servidor propio) o desde una subcarpeta
    (GitHub Pages: /Pesca/). */
 
-const VERSION = "pesca-v6";
+const VERSION = "pesca-v7";
 const CACHE_ESTATICO = VERSION + "-estatico";
 const CACHE_DATOS = VERSION + "-datos";
 
@@ -86,13 +86,16 @@ function respuestaJson(datos, estado) {
 async function respaldoEstatico(peticion, cache) {
   const url = new URL(peticion.url);
   let id = url.searchParams.get("lugar");
-  const enRuta = url.pathname.match(/\/datos\/([a-z]+)\.json$/);
+  const enRuta = url.pathname.match(/\/datos\/([a-z-]+)\.json$/);
   if (!id && enRuta) id = enRuta[1];
   if (!id) id = "berisso";
 
   // Si el pedido era justo el archivo estático, puede estar cacheado tal cual.
   const guardado = await cache.match(peticion);
   if (guardado) return guardado;
+
+  // Las variantes por especie no se reemplazan por el archivo principal.
+  if (id.endsWith("-especies")) return null;
 
   for (const destino of [DATOS_ESTATICO(id), DATOS_SERVIDOR(id)]) {
     const otro = await cache.match(destino);
@@ -176,7 +179,7 @@ async function estatico(peticion) {
 
 function esPedidoDeDatos(url) {
   return url.pathname.endsWith("/api/datos") ||
-         /\/datos\/[a-z]+\.json$/.test(url.pathname);
+         /\/datos\/[a-z-]+\.json$/.test(url.pathname);
 }
 
 // Solo se interceptan los archivos propios de la app; el resto pasa derecho.

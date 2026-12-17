@@ -177,6 +177,9 @@ async function main() {
         if (url.indexOf("/datos/hinojo.json") !== -1) {
           return json({ lugar: { id: "hinojo" }, pique: { ahora: { puntaje: 55 } } });
         }
+        if (url.indexOf("/datos/hinojo-especies.json") !== -1) {
+          return json({ especies: {} });
+        }
         return new Response("ok", { status: 200 });
       },
     });
@@ -196,6 +199,14 @@ async function main() {
              pedidos.join(","));
     chequear("dejó el archivo guardado",
              cacheDe(almacenes, "datos").has(ORIGEN + "/datos/hinojo.json"));
+
+    const rv = await disparar(manejadores, "fetch", {
+      request: new Request(ORIGEN + "/datos/hinojo-especies.json"),
+    });
+    chequear("también atiende las variantes por especie", rv.status === 200);
+    chequear("guarda las variantes por especie",
+             cacheDe(almacenes, "datos").has(
+               ORIGEN + "/datos/hinojo-especies.json"));
   }
 
   // 6. Al activarse guarda los cuatro lugares

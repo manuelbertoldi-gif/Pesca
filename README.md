@@ -128,7 +128,9 @@ actualiza los datos de los cuatro puntos cada 30 minutos.
 
 `.github/workflows/datos.yml` corre cada 30 minutos (y también cuando subís
 código): baja clima, agua y notas con el mismo Python de siempre, y deja un
-archivo por punto en `docs/datos/<id>.json`, que es lo que lee la app.
+archivo por punto en `docs/datos/<id>.json` (con la especie por defecto) y un
+`docs/datos/<id>-especies.json` con el pique de todas las especies. Ese segundo
+archivo es el que permite cambiar de especie en la app publicada.
 
 - Se puede correr a mano: pestaña **Actions** → *Actualizar datos* →
   **Run workflow**.
@@ -151,9 +153,10 @@ inicio*.
   luna es indistinto; si querés el dato al instante, usá el servidor local.
 - **El botón "Actualizar" no cambia el clima**: vuelve a leer el mismo archivo
   hasta que la tarea lo regenere.
-- **La especie queda fija en la versión publicada**: los archivos se generan
-  con la especie por defecto de cada punto (pejerrey en las lagunas, mixto en
-  el Plata y el Uruguay). Para cambiarla hay que correr el servidor en la compu.
+- **La especie se puede cambiar también en la versión publicada**: cada punto
+  publica un archivo `datos/<id>-especies.json` con el pique de todas sus
+  especies. El selector de arriba lo usa y recuerda la última especie elegida.
+  Si el archivo de variantes no está, la app avisa y deja la especie publicada.
 - **Los pesos del modelo no se pueden guardar** en la versión publicada (no hay
   servidor que los reciba). Se cambian en el código o con el servidor local.
 
@@ -426,9 +429,10 @@ Pesca/
 │   ├── manifest.webmanifest  datos para instalarlo como app
 │   ├── sw.js               service worker (funcionar sin señal)
 │   ├── datos/<id>.json     datos publicados de cada punto (los genera la tarea)
+│   ├── datos/<id>-especies.json  pique de todas las especies de ese punto
 │   └── iconos/             íconos de la app (PNG)
 ├── herramientas/
-│   ├── construir_datos.py  arma docs/datos/<id>.json
+│   ├── construir_datos.py  arma docs/datos/<id>.json y <id>-especies.json
 │   ├── iconos.py           genera los íconos (necesita Pillow, una sola vez)
 │   └── prueba_sw.js        prueba del service worker (node)
 ├── Dockerfile              imagen para publicarlo

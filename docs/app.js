@@ -31,6 +31,10 @@ const estado = {
 // especie). El simulador arranca de acá y solo guarda lo que se cambia.
 let pesosEfectivos = {};
 
+// Pique de todas las especies de un lugar, publicado para GitHub Pages.
+let variantesEspecies = null;
+let variantesLugar = null;
+
 /* --------------------------------------------------------------- ayudas */
 
 function esc(t) {
@@ -155,6 +159,8 @@ function cambiarLugar(id, empujar = true) {
   actualizarEnlaceNotas();
   estado.horaSel = null;
   estado.datos = null;
+  variantesEspecies = null;
+  variantesLugar = null;
   estado.token += 1; // descarta la respuesta que esté en camino
   if (empujar) {
     history.pushState({ lugar: id }, "", "?lugar=" + encodeURIComponent(id));
@@ -169,11 +175,38 @@ function cambiarLugar(id, empujar = true) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function cambiarEspecie() {
+async function cambiarEspecie() {
   const sel = $("#especie");
-  estado.especie = sel.value;
-  localStorage.setItem(claveEspecie(estado.lugar), sel.value);
+  const nueva = sel.value;
+  const previa = estado.datos ? estado.datos.pique.especie : null;
+  if (nueva === previa) return;
+
+  estado.especie = nueva;
+  localStorage.setItem(claveEspecie(estado.lugar), nueva);
   estado.horaSel = null;
+
+  if (estado.datos && estado.datos._estatico) {
+    sel.disabled = true;
+    try {
+      const variantes = await pedirVariantes(estado.lugar);
+      const nuevo = variantes[nueva];
+      if (!nuevo) {
+        throw new Error("esa especie no está en los datos publicados");
+      }
+      estado.datos.pique = nuevo;
+      estado.especie = nueva;
+      guardarUltimo(estado.lugar, estado.datos);
+      render();
+    } catch (e) {
+      estado.especie = previa || estado.datos.pique.especie;
+      sel.value = estado.especie;
+      avisar("No pude cambiar de especie: " + e.message);
+    } finally {
+      sel.disabled = false;
+    }
+    return;
+  }
+
   cargar(false);
 }
 
@@ -216,14 +249,46 @@ function leerUltimo(lugar) {
   }
 }
 
+async function pedirVariantes(lugar) {
+  if (variantesLugar === lugar && variantesEspecies) {
+    return variantesEspecies;
+  }
+  const r = await fetch(
+    "datos/" + encodeURIComponent(lugar) + "-especies.json",
+    { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const datos = await r.json();
+  const especies = datos.especies || {};
+  if (!Object.keys(especies).length) {
+    throw new Error("el archivo de especies está vacío");
+  }
+  variantesLugar = lugar;
+  variantesEspecies = especies;
+  return especies;
+}
+
+async function prepararEspecieEstatica(datos) {
+  if (!datos._estatico) return;
+  const guardada = estado.especie || leerEspecie(estado.lugar);
+  const especies = datos.pique.especies || {};
+  if (!guardada || guardada === datos.pique.especie ||
+      !especies[guardada]) {
+    return;
+  }
+  try {
+    const variantes = await pedirVariantes(estado.lugar);
+    if (variantes[guardada]) datos.pique = variantes[guardada];
+  } catch (e) {
+    // Si el archivo de variantes no está, seguimos con la especie publicada.
+  }
+}
+
 function aplicarDatos(datos, origen) {
   datos._origen = origen;
   estado.datos = datos;
   // El servidor puede haber caído en la especie por defecto del lugar.
   estado.especie = datos.pique.especie;
   if (datos._estatico) {
-    // El archivo publicado viene calculado para una sola especie.
-    estado.especie = datos.pique.especie;
     localStorage.setItem(claveEspecie(estado.lugar), estado.especie);
   }
   guardarUltimo(estado.lugar, datos);
@@ -239,17 +304,25 @@ async function cargar(forzar) {
   boton.textContent = "Actualizando…";
 
   const params = {};
-  if (forzar) params.forzar = "1";
+  if (forzar) {
+    params.forzar = "1";
+    variantesEspecies = null;
+    variantesLugar = null;
+  }
   if (estado.especie) params.especie = estado.especie;
 
   try {
     const { datos, origen } = await pedirDatos(params, lugar);
+    if (token !== estado.token) return;
+    await prepararEspecieEstatica(datos);
     if (token !== estado.token) return;
     aplicarDatos(datos, origen);
   } catch (e) {
     if (token !== estado.token) return;
     const guardado = leerUltimo(lugar);
     if (guardado) {
+      await prepararEspecieEstatica(guardado);
+      if (token !== estado.token) return;
       aplicarDatos(guardado, "cache");
       avisar("Sin conexión: muestro los últimos datos guardados");
     } else {
@@ -1187,12 +1260,9 @@ function renderEspecies(d) {
   sel.innerHTML = Object.keys(especies).map((k) =>
     '<option value="' + esc(k) + '">' + esc(especies[k]) + "</option>").join("");
   sel.value = d.pique.especie;
-  // El archivo publicado viene calculado para una sola especie.
-  sel.disabled = !!d._estatico;
+  sel.disabled = false;
   sel.title = d._estatico
-    ? "La versión publicada viene calculada para " +
-      (especies[d.pique.especie] || d.pique.especie) +
-      ". Corré el servidor en tu compu para cambiarla."
+    ? "Elegí la especie: los datos publicados traen el cálculo de cada una."
     : "";
 }
 

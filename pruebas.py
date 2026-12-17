@@ -766,7 +766,7 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v6" in sw)
+    chequear("el service worker subió de versión", "pesca-v7" in sw)
 
 
 def prueba_mareas_guardadas():
@@ -877,7 +877,8 @@ def prueba_estatico():
     chequear("la app sabe caer en datos/<id>.json", '"datos/"' in js)
     chequear("la app guarda una copia local", "localStorage" in js)
     chequear("la app lee el lugar de la URL", "?lugar=" in js)
-    chequear("la app desactiva la especie en modo estático", "_estatico" in js)
+    chequear("la app permite cambiar de especie en modo estático",
+             "variantesEspecies" in js and "-especies.json" in js)
     chequear("el simulador arranca con los pesos efectivos",
              "pesosEfectivos" in js and "pesos-preview" in js)
 
@@ -892,9 +893,14 @@ def prueba_estatico():
         chequear("la tarea publica docs/datos", "docs/datos" in flujo)
         chequear("la tarea puede escribir en el repo", "contents: write" in flujo)
 
-    chequear("existe el generador de datos",
-             os.path.isfile(os.path.join(config.RAIZ, "herramientas",
-                                         "construir_datos.py")))
+    ruta_gen = os.path.join(config.RAIZ, "herramientas", "construir_datos.py")
+    chequear("existe el generador de datos", os.path.isfile(ruta_gen))
+    if os.path.isfile(ruta_gen):
+        with open(ruta_gen, encoding="utf-8") as f:
+            generador = f.read()
+        chequear("el generador arma las variantes por especie",
+                 "variantes=True" in generador and
+                 "-especies.json" in generador)
 
     chequear("ya no queda el datos.json viejo",
              not os.path.isfile(os.path.join(web, "datos.json")))
@@ -935,6 +941,25 @@ def prueba_estatico():
         chequear("%s: trae la ficha de la especie elegida" % lid,
                  bool(info.get("nota")) and info.get("clave")
                  == pique_lugar.get("especie"))
+
+        ruta_var = os.path.join(carpeta, "%s-especies.json" % lid)
+        chequear("%s: hay variantes por especie" % lid,
+                 os.path.isfile(ruta_var))
+        if os.path.isfile(ruta_var):
+            with open(ruta_var, encoding="utf-8") as f:
+                variantes = json.load(f)
+            chequear("%s: las variantes son estáticas" % lid,
+                     variantes.get("_estatico"))
+            mapa = variantes.get("especies") or {}
+            esperadas = lugares.obtener(lid)["especies"]
+            chequear("%s: están todas las especies" % lid,
+                     set(mapa) == set(esperadas),
+                     "%s / %s" % (sorted(mapa), sorted(esperadas)))
+            for clave in esperadas:
+                p = mapa.get(clave) or {}
+                chequear("%s: pique de %s" % (lid, clave),
+                         p.get("especie") == clave and
+                         bool(p.get("ahora")) and bool(p.get("detalle")))
 
 
 def main():

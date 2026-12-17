@@ -74,7 +74,7 @@ Esa es la que mandás por WhatsApp.
 2. Tiene que aparecer *Actualizar datos*. Si no corrió todavía, entrá y tocá
    **Run workflow** → **Run workflow**
 3. En un minuto el puntito se pone verde y se actualizan los archivos de
-   `docs/datos/` (uno por punto)
+   `docs/datos/` (un archivo por punto y uno de especies por punto)
 
 Si el puntito está rojo, entrá al detalle: el error más común es que el
 repositorio no tenga permiso de escritura (*Settings → Actions → General →

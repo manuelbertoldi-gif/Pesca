@@ -70,8 +70,49 @@ def _enlaces(lugar):
     return enlaces
 
 
-def construir(lugar_id=None, forzar=False, especie=None, pesos=None):
-    """Paquete completo de un lugar. Nunca falla del todo: informa los errores."""
+def _paquete_pique(lugar, resultado, ahora, tz, pesos, disponibles):
+    """Sección de pique lista para la app, para la especie de ``resultado``."""
+    horas = resultado["horas"]
+    detalle = {}
+    limite = ahora - timedelta(hours=1)
+    horas_detalle = []
+    for h in horas:
+        t = datetime.fromisoformat(h["t"])
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=tz)
+        if t >= limite:
+            horas_detalle.append(h)
+    for h in horas_detalle[:48]:
+        detalle[h["t"]] = {"factores": h["factores"],
+                           "etiqueta": h["etiqueta"],
+                           "consejo": h["consejo"]}
+    serie = [{"t": h["t"], "p": h["puntaje"]} for h in horas]
+
+    return {
+        "especie": resultado["especie"],
+        "modo": resultado["modo"],
+        "especies": {k: config.ESPECIES[k]["nombre"]
+                     for k in disponibles},
+        "ahora": _pique_ahora(horas, ahora),
+        "serie": serie,
+        "detalle": detalle,
+        "dias": resultado["dias"],
+        "ventanas": resultado["ventanas"],
+        "pesos": pesos_ordenados(lugar, pesos),
+        "factores": [{"clave": c, "nombre": n}
+                     for c, n in lugares.factores(lugar)],
+        "especie_info": _info_especie(resultado["especie"], ahora.month),
+        "guia": [_info_especie(k, ahora.month) for k in disponibles],
+    }
+
+
+def construir(lugar_id=None, forzar=False, especie=None, pesos=None,
+              variantes=False):
+    """Paquete completo de un lugar. Nunca falla del todo: informa los errores.
+
+    Con ``variantes=True`` agrega ``piques_especies`` con el pique de todas las
+    especies del lugar, reutilizando el mismo clima, agua y luna.
+    """
     lugar = lugares.obtener(lugar_id)
     tz = util.zona(lugar["tz"])
     ahora = datetime.now(tz)
@@ -169,22 +210,8 @@ def construir(lugar_id=None, forzar=False, especie=None, pesos=None):
     resultado = pique.calcular(datos_clima, paquete_agua, fases, periodos,
                                especie=especie, pesos=pesos, tz=tz,
                                lugar=lugar)
-
-    horas = resultado["horas"]
-    detalle = {}
-    limite = ahora - timedelta(hours=1)
-    horas_detalle = []
-    for h in horas:
-        t = datetime.fromisoformat(h["t"])
-        if t.tzinfo is None:
-            t = t.replace(tzinfo=tz)
-        if t >= limite:
-            horas_detalle.append(h)
-    for h in horas_detalle[:48]:
-        detalle[h["t"]] = {"factores": h["factores"],
-                           "etiqueta": h["etiqueta"],
-                           "consejo": h["consejo"]}
-    serie = [{"t": h["t"], "p": h["puntaje"]} for h in horas]
+    paquete_pique = _paquete_pique(lugar, resultado, ahora, tz, pesos,
+                                   disponibles)
 
     # --- notas ---------------------------------------------------------
     try:
@@ -197,9 +224,8 @@ def construir(lugar_id=None, forzar=False, especie=None, pesos=None):
 
     # --- estado actual -------------------------------------------------
     fila_actual = clima.hora_actual(datos_clima, ahora)
-    hora_pique = _pique_ahora(horas, ahora)
 
-    return {
+    datos = {
         "lugar": lugares.publico(lugar),
         "ahora": ahora.isoformat(),
         "clima": {
@@ -219,27 +245,27 @@ def construir(lugar_id=None, forzar=False, especie=None, pesos=None):
             "proximas": proximas,
             "dias": [_serializar_luna(e, periodos) for e in eventos_luna[:8]],
         },
-        "pique": {
-            "especie": resultado["especie"],
-            "modo": resultado["modo"],
-            "especies": {k: config.ESPECIES[k]["nombre"]
-                         for k in disponibles},
-            "ahora": hora_pique,
-            "serie": serie,
-            "detalle": detalle,
-            "dias": resultado["dias"],
-            "ventanas": resultado["ventanas"],
-            "pesos": pesos_ordenados(lugar, pesos),
-            "factores": [{"clave": c, "nombre": n}
-                         for c, n in lugares.factores(lugar)],
-            "especie_info": _info_especie(resultado["especie"], ahora.month),
-            "guia": [_info_especie(k, ahora.month) for k in disponibles],
-        },
+        "pique": paquete_pique,
         "notas": datos_notas,
         "enlaces": _enlaces(lugar),
         "errores": errores,
         "generado": ahora.isoformat(),
     }
+
+    if variantes:
+        piques = {}
+        for clave in disponibles:
+            if clave == resultado["especie"]:
+                piques[clave] = paquete_pique
+                continue
+            otro = pique.calcular(datos_clima, paquete_agua, fases, periodos,
+                                  especie=clave, pesos=pesos, tz=tz,
+                                  lugar=lugar)
+            piques[clave] = _paquete_pique(lugar, otro, ahora, tz, pesos,
+                                           disponibles)
+        datos["piques_especies"] = piques
+
+    return datos
 
 
 # ---------------------------------------------------------------------------
