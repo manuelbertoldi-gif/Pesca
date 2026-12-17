@@ -627,3 +627,72 @@ main section[id] { scroll-margin-top: 210px; }
   .guia-ficha p { font-size: .84rem; }
   .guia-datos { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------------- panel de notas */
+
+body.panel-abierto { overflow: hidden; }
+
+.panel-notas {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(82vh, 760px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--panel), #0b1b28);
+  color: var(--texto);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .6);
+  overflow: hidden;
+}
+
+.panel-notas::backdrop {
+  background: rgba(3, 9, 15, .72);
+  backdrop-filter: blur(3px);
+}
+
+.panel-notas[open] { display: flex; flex-direction: column; }
+.panel-notas:focus { outline: none; }
+
+.panel-cabecera {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 14px; padding: 20px 22px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+}
+
+.panel-cabecera h2 {
+  margin: 2px 0 0; font-size: 1.25rem; letter-spacing: -.02em;
+}
+
+.panel-acciones {
+  display: flex; align-items: center; gap: 10px; flex: 0 0 auto;
+}
+
+.cerrar-panel {
+  width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--borde); background: var(--panel-2);
+  color: var(--texto); font-size: 1.35rem; line-height: 1;
+  cursor: pointer;
+}
+.cerrar-panel:hover { border-color: var(--agua); color: var(--agua); }
+
+.panel-notas .notas {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 6px 22px 20px; overscroll-behavior: contain;
+}
+.panel-notas .notas a { padding: 12px 0; }
+.panel-notas .notas .nota { padding: 14px 0; margin: 0; }
+
+@media (max-width: 640px) {
+  .panel-notas {
+    width: 100vw; max-width: 100vw;
+    height: 100vh; height: 100dvh;
+    max-height: 100vh; max-height: 100dvh;
+    margin: 0; border: 0; border-radius: 0;
+  }
+  .panel-cabecera {
+    padding: calc(14px + env(safe-area-inset-top)) 18px 12px;
+  }
+  .panel-notas .notas {
+    padding: 4px 18px calc(20px + env(safe-area-inset-bottom));
+  }
+}

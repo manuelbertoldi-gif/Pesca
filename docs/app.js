@@ -6,6 +6,7 @@
  */
 
 const $ = (sel) => document.querySelector(sel);
+const panelNotas = $("#panel-notas");
 
 const LUGARES = {
   berisso: { nombre: "Berisso" },
@@ -137,6 +138,7 @@ function limpiarTablero() {
     const el = $(sel);
     if (el) el.innerHTML = "";
   });
+  if (panelNotas && panelNotas.open) notasMensaje("Cargando las notas…");
   $("#detalle-hora").classList.add("oculto");
   $("#nav-agua").textContent = "Agua";
   $("#agua-titulo").textContent = "El agua";
@@ -252,6 +254,9 @@ async function cargar(forzar) {
       $("#cinta").innerHTML =
         '<span class="punto-alerta">No pude cargar los datos de ' +
         esc(LUGARES[lugar].nombre) + ": " + esc(e.message) + "</span>";
+      if (panelNotas && panelNotas.open) {
+        notasMensaje("No se pudieron cargar las notas.");
+      }
     }
   } finally {
     if (token === estado.token) {
@@ -276,7 +281,7 @@ function render() {
   renderDias(d);
   renderAgua(d);
   renderLuna(d);
-  renderNotas(d);
+  if (panelNotas && panelNotas.open) renderNotas(d);
   renderEnlaces(d);
   renderPesos(d);
   renderEspecies(d);
@@ -1153,6 +1158,15 @@ function dibujoLuna(angulo, r) {
 
 /* --------------------------------------------------------- notas y enlaces */
 
+function notasMensaje(texto) {
+  if (!panelNotas) return;
+  const sello = $("#sello-notas");
+  const lista = $("#lista-notas");
+  if (!sello || !lista) return;
+  sello.textContent = "";
+  lista.innerHTML = '<li><p class="nota">' + esc(texto) + "</p></li>";
+}
+
 function renderNotas(d) {
   const notas = (d.notas && d.notas.notas) || [];
   $("#sello-notas").textContent = notas.length + " notas";
@@ -1400,8 +1414,68 @@ function registrarServiceWorker() {
 
 /* ---------------------------------------------------------- índice y arranque */
 
+/* Las notas no son una sección más: se abren en un panel desde el índice.
+ * El hash #notas sirve para enlazarlas y para que funcionen atrás/adelante. */
+function abrirNotas() {
+  if (!panelNotas) return;
+  if (!panelNotas.open) {
+    if (estado.datos) renderNotas(estado.datos);
+    else notasMensaje("Cargando las notas…");
+    panelNotas.showModal();
+    document.body.classList.add("panel-abierto");
+  }
+  const enlace = $('[data-panel="notas"]');
+  if (enlace) {
+    enlace.classList.add("activo");
+    enlace.setAttribute("aria-expanded", "true");
+  }
+}
+
+function finalizarNotas() {
+  document.body.classList.remove("panel-abierto");
+  const enlace = $('[data-panel="notas"]');
+  if (enlace) {
+    enlace.classList.remove("activo");
+    enlace.setAttribute("aria-expanded", "false");
+  }
+  // Sacamos el hash sin recargar ni saltar de lugar.
+  if (location.hash === "#notas") {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+
+function cerrarNotas() {
+  if (!panelNotas) return;
+  if (panelNotas.open) panelNotas.close();
+  // No esperamos al evento close: algunos navegadores lo demoran.
+  finalizarNotas();
+}
+
+function prepararPanelNotas() {
+  if (!panelNotas) return;
+  const cerrar = $("#cerrar-notas");
+  if (cerrar) cerrar.addEventListener("click", cerrarNotas);
+
+  // Un clic en el fondo (fuera de la tarjeta) también cierra.
+  panelNotas.addEventListener("click", (ev) => {
+    if (ev.target === panelNotas) cerrarNotas();
+  });
+
+  // Respaldo para cuando el navegador cierra solo (Esc o gesto nativo).
+  panelNotas.addEventListener("close", finalizarNotas);
+  panelNotas.addEventListener("cancel", finalizarNotas);
+
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#notas") abrirNotas();
+    else cerrarNotas();
+  });
+
+  if (location.hash === "#notas") abrirNotas();
+}
+
 function marcarIndice() {
-  const enlaces = Array.from(document.querySelectorAll(".indice a"));
+  const enlaces = Array.from(document.querySelectorAll(".indice a"))
+    .filter((a) => !a.dataset.panel);
   const secciones = enlaces
     .map((a) => document.querySelector(a.getAttribute("href")))
     .filter(Boolean);
@@ -1436,6 +1510,7 @@ function iniciar() {
   estado.especie = leerEspecie(estado.lugar);
   marcarPestana(estado.lugar);
   enlazarPestanas();
+  prepararPanelNotas();
 
   $("#refrescar").addEventListener("click", () => cargar(true));
   $("#guardar-pesos").addEventListener("click", guardarPesos);

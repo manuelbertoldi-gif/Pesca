@@ -766,7 +766,7 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v4" in sw)
+    chequear("el service worker subió de versión", "pesca-v5" in sw)
 
 
 def prueba_mareas_guardadas():
@@ -833,6 +833,12 @@ def prueba_estatico():
     repetidos = sorted(set(i for i in ids if ids.count(i) > 1))
     chequear("el HTML no tiene id repetidos", not repetidos,
              ", ".join(repetidos))
+    chequear("las notas no son una sección del tablero",
+             '<section class="tarjeta" id="notas">' not in html)
+    chequear("las notas se abren como panel desde el índice",
+             'id="panel-notas"' in html and
+             'data-panel="notas"' in html and
+             'aria-haspopup="dialog"' in html)
 
     with open(os.path.join(web, "app.js"), encoding="utf-8") as f:
         js = f.read()

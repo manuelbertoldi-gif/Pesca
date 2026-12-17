@@ -192,7 +192,10 @@ y subir el cambio. Cubre unas cuatro semanas; si se vence, la marea pasa a
 | **El agua** | Cambia según el punto: en Berisso, **mareas y correntada**; en Gualeguaychú, **caudal del río**; en las lagunas, **nivel y batido**. Siempre con estado actual, gráfico y tabla de 7 días. |
 | **Guía de especies** | Cómo se comporta cada pez de ese punto: mejor época, horario, temperatura, turbidez y viento que prefiere, con una nota de conducta. |
 | **Luna** | Fase, porcentaje iluminado, edad, salida y puesta, tránsito, y los períodos solunares mayores y menores (los "horarios" clásicos de actividad). |
-| **Últimas notas** | Notas de pesca de la zona del punto, con medio y fecha, que abren la nota original. |
+| **Notas** (pestaña) | Notas de pesca de la zona del punto, con medio y fecha, que abren la nota original. Se abren en un panel desde el índice; no ocupan una sección del tablero. |
+
+Las **notas** no van dentro del tablero: la pestaña **Notas** del índice abre
+un panel (también se puede enlazar directo con `#notas`).
 
 ---
 

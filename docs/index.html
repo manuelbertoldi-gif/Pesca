@@ -71,7 +71,8 @@
     <a href="#guia">Guía</a>
     <a href="#agua" id="nav-agua">Mareas</a>
     <a href="#luna">Luna</a>
-    <a href="#notas">Notas</a>
+    <a href="#notas" data-panel="notas" aria-haspopup="dialog"
+       aria-controls="panel-notas" aria-expanded="false">Notas</a>
   </nav>
 </header>
 
@@ -183,14 +184,6 @@
     </div>
   </section>
 
-  <section class="tarjeta" id="notas">
-    <div class="titulo-fila">
-      <h3>Últimas notas de pesca</h3>
-      <span class="sello" id="sello-notas"></span>
-    </div>
-    <ul class="notas" id="lista-notas"></ul>
-  </section>
-
   <section class="tarjeta" id="fuentes">
     <h3>Fuentes y enlaces</h3>
     <p class="diagnostico" id="diagnostico"></p>
@@ -224,6 +217,24 @@
     <p id="pie-fuentes"></p>
   </footer>
 </main>
+
+<!-- Las notas no van dentro del tablero: se abren como panel desde el
+     índice, con #notas para poder enlazarlas. -->
+<dialog class="panel-notas" id="panel-notas"
+        aria-labelledby="titulo-panel-notas">
+  <div class="panel-cabecera">
+    <div>
+      <p class="rotulo">Notas</p>
+      <h2 id="titulo-panel-notas">Últimas notas de pesca</h2>
+    </div>
+    <div class="panel-acciones">
+      <span class="sello" id="sello-notas"></span>
+      <button class="cerrar-panel" id="cerrar-notas" type="button"
+              aria-label="Cerrar las notas">×</button>
+    </div>
+  </div>
+  <ul class="notas" id="lista-notas"></ul>
+</dialog>
 
 <noscript>
   <p class="ancho">Este tablero necesita JavaScript para mostrar los datos.</p>
