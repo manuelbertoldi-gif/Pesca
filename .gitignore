@@ -3,3 +3,6 @@ datos/pesos.json
 __pycache__/
 *.pyc
 .DS_Store
+
+# El tablero de Gualeguaychú es su propio proyecto (y su propio repo)
+el-point-de-carlos/
