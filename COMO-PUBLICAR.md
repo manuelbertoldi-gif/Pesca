@@ -105,6 +105,29 @@ los últimos datos guardados.
 
 ---
 
+## Cada tres semanas · refrescar la tabla de mareas
+
+GitHub no puede leer la fuente oficial de mareas (tide-forecast le corta la
+conexión a sus servidores), así que la app publicada usa una tabla de la
+estación La Plata que está guardada en el proyecto. Alcanza para unas cuatro
+semanas.
+
+Cada dos o tres semanas, desde tu compu:
+
+```sh
+cd ~/Documents/Pesca
+python3 herramientas/traer_mareas.py
+git add pesca/oficiales
+git commit -m "Tabla de mareas actualizada"
+git push
+```
+
+Si te olvidás, no se rompe nada: la app sigue andando, pero la marea pasa a
+decir "estimada" en vez de mostrar la tabla del puerto. Las pruebas te avisan
+cuando quedan pocos días (`python3 pruebas.py`).
+
+---
+
 ## Actualizar la app cuando cambie el código
 
 ```sh

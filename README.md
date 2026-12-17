@@ -157,6 +157,18 @@ inicio*.
 - **Los pesos del modelo no se pueden guardar** en la versión publicada (no hay
   servidor que los reciba). Se cambian en el código o con el servidor local.
 
+### Mantenimiento: la tabla de mareas
+
+GitHub no puede leer la fuente oficial de mareas, así que la versión publicada
+usa la tabla que queda guardada en `pesca/oficiales/`. Cada dos o tres semanas:
+
+```sh
+python3 herramientas/traer_mareas.py
+```
+
+y subir el cambio. Cubre unas cuatro semanas; si se vence, la marea pasa a
+"estimada" (el respaldo por modelo).
+
 ### Alternativas
 
 - **Servidor propio en Render** (datos al instante, pero la instancia gratis

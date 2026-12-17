@@ -769,6 +769,42 @@ def prueba_pwa():
     chequear("el service worker subió de versión", "pesca-v4" in sw)
 
 
+def prueba_mareas_guardadas():
+    """La tabla oficial guardada es lo que salva la marea en GitHub Pages.
+
+    GitHub no puede leer tide-forecast, así que la app publicada usa la tabla
+    que dejamos en pesca/oficiales/. Si se vence, la marea pasa a ser
+    estimada: conviene refrescarla cada dos o tres semanas.
+    """
+    print("Tabla de mareas guardada")
+    from pesca import lugares, mareas, util
+
+    aviso = False
+    for lugar_id in lugares.ORDEN:
+        lugar = lugares.obtener(lugar_id)
+        if not lugar.get("marea"):
+            continue
+        ruta = mareas.ruta_oficial(lugar)
+        chequear("%s: hay tabla oficial guardada" % lugar["corto"],
+                 os.path.isfile(ruta))
+        if not os.path.isfile(ruta):
+            continue
+        tz = util.zona(lugar["tz"])
+        eventos = mareas._desde_archivo(lugar, tz)
+        chequear("%s: la tabla cubre la fecha de hoy" % lugar["corto"],
+                 bool(eventos))
+        if not eventos:
+            aviso = True
+            continue
+        dias = (eventos[-1]["t"] - datetime.now(tz)).days
+        chequear("%s: todavía le quedan días por delante" % lugar["corto"],
+                 dias >= 3, "le quedan %d días" % dias)
+        if dias < 7:
+            aviso = True
+    if aviso:
+        print("     ojo: conviene correr herramientas/traer_mareas.py")
+
+
 def prueba_estatico():
     """La app tiene que andar también publicada como sitio estático.
 
@@ -879,6 +915,7 @@ def main():
     prueba_util()
     prueba_pwa()
     prueba_estatico()
+    prueba_mareas_guardadas()
     print("")
     if fallas:
         print("%d falla(s): %s" % (len(fallas), ", ".join(fallas)))
