@@ -860,6 +860,16 @@ def prueba_estatico():
         chequear("notas.js lee el lugar de la URL",
                  "?lugar=" in notas_js and "lugarDeUrl" in notas_js)
 
+    chequear("la sección de cálculo muestra fórmula y simulador",
+             all(x in html for x in (
+                 'id="pesos-calculo"', 'id="pesos-preview"',
+                 'id="pesos-actual"', 'id="reset-pesos"')))
+
+    with open(os.path.join(web, "estilos.css"), encoding="utf-8") as f:
+        css = f.read()
+    chequear("la grilla del tablero no se estira con la tira horaria",
+             "grid-template-columns: minmax(0, 1fr)" in css)
+
     with open(os.path.join(web, "app.js"), encoding="utf-8") as f:
         js = f.read()
     chequear("la app pide los datos con ruta relativa",
@@ -868,6 +878,8 @@ def prueba_estatico():
     chequear("la app guarda una copia local", "localStorage" in js)
     chequear("la app lee el lugar de la URL", "?lugar=" in js)
     chequear("la app desactiva la especie en modo estático", "_estatico" in js)
+    chequear("el simulador arranca con los pesos efectivos",
+             "pesosEfectivos" in js and "pesos-preview" in js)
 
     ruta_workflow = os.path.join(config.RAIZ, ".github", "workflows",
                                  "datos.yml")

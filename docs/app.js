@@ -27,6 +27,10 @@ const estado = {
   token: 0,
 };
 
+// Pesos efectivos que está usando el modelo en este momento (incluyen la
+// especie). El simulador arranca de acá y solo guarda lo que se cambia.
+let pesosEfectivos = {};
+
 /* --------------------------------------------------------------- ayudas */
 
 function esc(t) {
@@ -1193,40 +1197,162 @@ function renderEspecies(d) {
 }
 
 function renderPesos(d) {
-  const pesos = d.pique.pesos || {};
-  const factores = d.pique.factores || [];
-  $("#pesos").innerHTML = factores.map((f) => {
-    const v = pesos[f.clave] != null ? pesos[f.clave] : 0.1;
-    return '<div class="peso-fila"><span class="nombre">' + esc(f.nombre) +
-      '</span><span class="valor" data-clave="' + esc(f.clave) + '">' +
-      v.toFixed(2) + '</span>' +
-      '<input type="range" min="0" max="0.4" step="0.01" value="' + v +
-      '" data-clave="' + esc(f.clave) + '"></div>';
+  const ahora = d.pique.ahora || {};
+  const guardados = d.pique.pesos || {};
+  const valores = {};
+  (ahora.factores || []).forEach((f) => { valores[f.clave] = f; });
+
+  const filas = (d.pique.factores || []).map((f) => {
+    const actual = valores[f.clave] || {};
+    const peso = actual.peso != null
+      ? Number(actual.peso) : Number(guardados[f.clave]) || 0;
+    return {
+      clave: f.clave,
+      nombre: actual.nombre || f.nombre,
+      valor: Number(actual.valor) || 0,
+      peso: peso,
+      texto: actual.texto || "",
+    };
+  }).filter((f) => f.nombre);
+
+  const caja = $("#pesos");
+  if (!filas.length) {
+    caja.innerHTML = '<p class="nota">Todavía no hay factores para mostrar.</p>';
+    return;
+  }
+
+  const base = {};
+  filas.forEach((f) => { base[f.clave] = Number(f.peso.toFixed(2)); });
+  pesosEfectivos = Object.assign({}, base);
+
+  const signo = (v, dec = 2) => {
+    const n = Number(v) || 0;
+    return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(dec);
+  };
+  const clase = (v) => v > 0.2 ? "pos" : v < -0.2 ? "neg" : "neu";
+
+  caja.innerHTML = filas.map((f) => {
+    const v = Number(f.peso).toFixed(2);
+    return '<div class="peso-fila" data-clave="' + esc(f.clave) + '">' +
+      '<div class="peso-nombre"><span class="nombre">' + esc(f.nombre) +
+      '</span><span class="texto">' + esc(f.texto) + "</span></div>" +
+      '<span class="valor">' + signo(f.valor, 2) + "</span>" +
+      '<span class="peso-num" data-peso="' + esc(f.clave) + '">' + v +
+      "</span>" +
+      '<span class="aporte neu" data-aporte="' + esc(f.clave) + '">—</span>' +
+      '<input type="range" min="0" max="1" step="0.01" value="' + v +
+      '" data-clave="' + esc(f.clave) + '" aria-label="Peso de ' +
+      esc(f.nombre) + '">' +
+      "</div>";
   }).join("");
 
-  const fijo = !!d._estatico;
-  document.querySelectorAll("#pesos input").forEach((inp) => {
-    if (fijo) inp.disabled = true;
-    inp.addEventListener("input", () => {
+  const actual = Number(ahora.puntaje);
+  const elActual = $("#pesos-actual");
+  if (elActual) elActual.textContent = isNaN(actual) ? "—" : actual;
+  const elEtiqueta = $("#pesos-actual-etiqueta");
+  if (elEtiqueta) elEtiqueta.textContent = ahora.etiqueta || "";
+
+  const inputs = Array.from(document.querySelectorAll("#pesos input"));
+  const porClave = {};
+  filas.forEach((f) => { porClave[f.clave] = f; });
+
+  function calcular() {
+    const crudos = inputs.map((inp) => ({
+      clave: inp.dataset.clave,
+      peso: Math.max(0, Number(inp.value) || 0),
+    }));
+    const total = crudos.reduce((s, x) => s + x.peso, 0);
+    const aportes = {};
+    const terminos = [];
+    let suma = 0;
+
+    crudos.forEach((x) => {
+      const f = porClave[x.clave];
+      const norm = total > 0 ? x.peso / total : 0;
+      const punto = 50 * norm * (f ? f.valor : 0);
+      aportes[x.clave] = punto;
+      suma += punto;
+      terminos.push((punto < 0 ? " − " : " + ") +
+                    Math.abs(punto).toFixed(1));
+    });
+
+    const preview = Math.max(0, Math.min(100, Math.round(50 + suma)));
+    const elPreview = $("#pesos-preview");
+    if (elPreview) elPreview.textContent = preview;
+    const elCalculo = $("#pesos-calculo");
+    if (elCalculo) {
+      elCalculo.textContent = "50" + terminos.join("") + " = " + preview;
+    }
+
+    document.querySelectorAll("#pesos .peso-fila").forEach((fila) => {
+      const punto = aportes[fila.dataset.clave] || 0;
+      const et = fila.querySelector("[data-aporte]");
+      if (et) {
+        et.textContent = signo(punto, 1);
+        et.className = "aporte " + clase(punto);
+      }
+    });
+
+    const delta = preview - (isNaN(actual) ? preview : actual);
+    const elDelta = $("#pesos-delta");
+    if (elDelta) {
+      elDelta.textContent = delta === 0
+        ? "igual que el puntaje actual"
+        : signo(delta, 0) + " pts vs. el actual";
+      elDelta.className = "nota " +
+        (delta > 0 ? "pos" : delta < 0 ? "neg" : "");
+    }
+  }
+
+  function refrescarNumeros() {
+    inputs.forEach((inp) => {
       const et = document.querySelector(
-        '#pesos .valor[data-clave="' + inp.dataset.clave + '"]');
+        '#pesos .peso-num[data-peso="' + inp.dataset.clave + '"]');
       if (et) et.textContent = Number(inp.value).toFixed(2);
     });
+  }
+
+  inputs.forEach((inp) => {
+    inp.addEventListener("input", () => {
+      refrescarNumeros();
+      calcular();
+    });
   });
+
+  const reset = $("#reset-pesos");
+  if (reset) {
+    reset.onclick = () => {
+      inputs.forEach((inp) => { inp.value = base[inp.dataset.clave]; });
+      refrescarNumeros();
+      calcular();
+    };
+  }
+
+  const fijo = !!d._estatico;
   const boton = $("#guardar-pesos");
   if (boton) {
     boton.disabled = fijo;
     boton.title = fijo
-      ? "En la versión publicada los pesos no se pueden guardar"
+      ? "En la versión publicada podés probar los pesos, pero no guardarlos"
       : "";
   }
+
+  calcular();
 }
 
 async function guardarPesos() {
   const pesos = {};
   document.querySelectorAll("#pesos input").forEach((inp) => {
-    pesos[inp.dataset.clave] = Number(inp.value);
+    const valor = Number(inp.value);
+    const base = pesosEfectivos[inp.dataset.clave];
+    if (base == null || Math.abs(valor - base) > 0.001) {
+      pesos[inp.dataset.clave] = valor;
+    }
   });
+  if (!Object.keys(pesos).length) {
+    avisar("No cambiaste ningún peso todavía.");
+    return;
+  }
   const boton = $("#guardar-pesos");
   boton.disabled = true;
   try {
@@ -1243,7 +1369,7 @@ async function guardarPesos() {
   } catch (e) {
     avisar("No pude guardar los pesos: " + e.message);
   } finally {
-    boton.disabled = false;
+    boton.disabled = !!(estado.datos && estado.datos._estatico);
   }
 }
 

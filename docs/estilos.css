@@ -95,7 +95,12 @@ h1 { font-size: 1.35rem; margin: 0; letter-spacing: -.02em; }
 
 /* ----------------------------------------------------------------- tarjetas */
 
-main { padding: 20px 0 60px; display: grid; gap: 18px; }
+main {
+  padding: 20px 0 60px;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
 
 .tarjeta {
   background: linear-gradient(180deg, var(--panel), #0b1b28);
@@ -376,15 +381,93 @@ main { padding: 20px 0 60px; display: grid; gap: 18px; }
 
 /* -------------------------------------------------------------------- pesos */
 
-.pesos { display: grid; gap: 8px 18px;
-         grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.peso-fila { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
-             align-items: center; }
+.formula {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--texto);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .84rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.formula.calculo { color: var(--suave); font-size: .78rem; }
+
+.pesos-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.pesos-resumen {
+  display: flex; flex-wrap: wrap; gap: 14px 28px;
+  margin: 14px 0 4px;
+}
+
+.pesos-puntaje {
+  display: flex; flex-direction: column; gap: 1px; min-width: 130px;
+}
+.pesos-puntaje .rotulo { font-size: .62rem; }
+.pesos-puntaje strong {
+  font-size: 1.45rem; line-height: 1.1; font-variant-numeric: tabular-nums;
+}
+.pesos-puntaje .nota { font-size: .72rem; margin: 0; }
+
+.pesos-cabecera {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 58px 64px;
+  gap: 10px;
+  padding: 10px 0 5px;
+  border-bottom: 1px solid var(--borde);
+  color: var(--tenue);
+  font-size: .6rem;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.pesos-cabecera span:not(:first-child) { text-align: right; }
+
+.pesos { display: grid; gap: 0; grid-template-columns: 1fr; }
+
+.peso-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 58px 64px;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+}
+.peso-fila:last-child { border-bottom: 0; }
+
+.peso-nombre { display: flex; flex-direction: column; gap: 2px;
+               min-width: 0; }
 .peso-fila .nombre { font-size: .82rem; }
-.peso-fila .valor { font-size: .78rem; color: var(--suave);
-                    font-variant-numeric: tabular-nums; }
+.peso-fila .texto { font-size: .69rem; color: var(--tenue);
+                    line-height: 1.3; }
+.peso-fila .valor, .peso-fila .peso-num, .peso-fila .aporte {
+  font-size: .78rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.peso-fila .peso-num { color: var(--suave); }
+.peso-fila .aporte { font-weight: 600; }
+
 .peso-fila input[type="range"] {
-  grid-column: 1 / -1; width: 100%; accent-color: var(--agua); height: 22px;
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--agua);
+  height: 22px;
+  margin: 2px 0 0;
+}
+
+@media (max-width: 640px) {
+  .pesos-cabecera, .peso-fila {
+    grid-template-columns: minmax(0, 1fr) 46px 46px 52px;
+    gap: 4px 6px;
+  }
+  .pesos-cabecera { font-size: .55rem; }
+  .peso-fila .texto { font-size: .65rem; }
+  .pesos-puntaje { min-width: 105px; }
+  .pesos-puntaje strong { font-size: 1.3rem; }
 }
 
 /* ---------------------------------------------------------------------- pie */

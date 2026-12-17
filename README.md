@@ -192,6 +192,7 @@ y subir el cambio. Cubre unas cuatro semanas; si se vence, la marea pasa a
 | **El agua** | Cambia según el punto: en Berisso, **mareas y correntada**; en Gualeguaychú, **caudal del río**; en las lagunas, **nivel y batido**. Siempre con estado actual, gráfico y tabla de 7 días. |
 | **Guía de especies** | Cómo se comporta cada pez de ese punto: mejor época, horario, temperatura, turbidez y viento que prefiere, con una nota de conducta. |
 | **Luna** | Fase, porcentaje iluminado, edad, salida y puesta, tránsito, y los períodos solunares mayores y menores (los "horarios" clásicos de actividad). |
+| **Cómo se calcula** | Fórmula, valor y aporte de cada factor, y un simulador de pesos que recalcula el puntaje al instante. |
 | **Notas** (pestaña) | Notas de pesca de la zona del punto, con medio y fecha, que abren la nota original. Se abren en una página aparte desde el índice; no ocupan una sección del tablero. |
 
 Las **notas** no van dentro del tablero: la pestaña **Notas** del índice abre
@@ -298,6 +299,12 @@ Cada factor devuelve un valor entre **-1 y +1**. El puntaje es:
 pique = 50 + 50 · Σ (peso_i · valor_i)      →  0 a 100
 ```
 
+En el tablero, **Cómo se calcula el pique** muestra el valor actual de cada
+factor, su aporte en puntos y un simulador. Los pesos que se ven son los
+efectivos (ya incluyen el ajuste de la especie); al moverlos, el puntaje se
+recalcula al instante. En la versión publicada se puede probar, pero no
+guardar.
+
 Los otros diez factores son comunes; el que describe el movimiento del agua
 cambia según el tipo de lugar:
 
@@ -352,8 +359,9 @@ tararira y dorado.
 
 **Los pesos se editan desde el tablero** (sección "Cómo se calcula el pique"),
 se guardan **por punto** en `datos/pesos/<id>.json` y se recalculan al
-instante. Si la experiencia de años dice otra cosa, se corrige ahí sin tocar
-el código.
+instante. Al guardar solo se guardan los que cambiaste; el resto sigue usando
+el ajuste de la especie. Si la experiencia de años dice otra cosa, se corrige
+ahí sin tocar el código. En GitHub Pages se pueden probar, pero no guardar.
 
 ---
 

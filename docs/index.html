@@ -71,6 +71,7 @@
     <a href="#guia">Guía</a>
     <a href="#agua" id="nav-agua">Mareas</a>
     <a href="#luna">Luna</a>
+    <a href="#pesos-seccion">Cálculo</a>
     <a href="notas.html?lugar=berisso" id="nav-notas"
        data-panel="notas">Notas</a>
   </nav>
@@ -201,15 +202,43 @@
   <section class="tarjeta" id="pesos-seccion">
     <div class="titulo-fila">
       <h3>Cómo se calcula el pique</h3>
-      <button id="guardar-pesos" class="boton chico" type="button">Guardar pesos</button>
+      <div class="pesos-acciones">
+        <button id="reset-pesos" class="boton chico boton-suave"
+                type="button">Restablecer</button>
+        <button id="guardar-pesos" class="boton chico"
+                type="button">Guardar pesos</button>
+      </div>
     </div>
     <p class="nota">
-      El puntaje arranca en 50 y cada factor suma o resta según su peso. Movés
-      los controles y el modelo se recalcula con tu experiencia. Los pesos
-      quedan guardados por punto, en <code>datos/pesos/</code>. En la versión
-      publicada como sitio estático no se pueden guardar: usá el servidor en
-      tu compu para eso.
+      Cada factor devuelve un valor entre <strong>−1 y +1</strong> según cómo
+      esté esa condición para la especie elegida. El puntaje se arma así:
     </p>
+    <p class="formula">pique = 50 + 50 × Σ (peso × valor)</p>
+    <p class="nota">
+      Los pesos se normalizan para que sumen 1. Abajo ves el valor de cada
+      factor ahora, su aporte en puntos y podés mover los pesos para probar:
+      el puntaje se actualiza al instante. En la versión publicada podés
+      probar, pero no guardar; para guardar usá el servidor local.
+    </p>
+
+    <div class="pesos-resumen" id="pesos-resumen">
+      <div class="pesos-puntaje">
+        <span class="rotulo">Puntaje actual</span>
+        <strong id="pesos-actual">—</strong>
+        <span class="nota" id="pesos-actual-etiqueta"></span>
+      </div>
+      <div class="pesos-puntaje">
+        <span class="rotulo">Con tus pesos</span>
+        <strong id="pesos-preview">—</strong>
+        <span class="nota" id="pesos-delta"></span>
+      </div>
+    </div>
+
+    <p class="formula calculo" id="pesos-calculo"></p>
+
+    <div class="pesos-cabecera" aria-hidden="true">
+      <span>Factor</span><span>Valor</span><span>Peso</span><span>Aporte</span>
+    </div>
     <div class="pesos" id="pesos"></div>
   </section>
 
