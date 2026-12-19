@@ -138,4 +138,5 @@ git push
 ```
 
 GitHub Pages republica solo en un minuto, y la tarea regenera los datos. En el
-celular, al abrir la app se actualiza sola.
+celular, al abrir la app busca actualizaciones y, si hay una versión nueva, se
+recarga una vez para tomarla.

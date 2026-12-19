@@ -6,7 +6,7 @@
    servido desde la raíz (servidor propio) o desde una subcarpeta
    (GitHub Pages: /Pesca/). */
 
-const VERSION = "pesca-v7";
+const VERSION = "pesca-v8";
 const CACHE_ESTATICO = VERSION + "-estatico";
 const CACHE_DATOS = VERSION + "-datos";
 
@@ -34,9 +34,18 @@ const CAPARAZON = [
 self.addEventListener("install", (evento) => {
   evento.waitUntil((async () => {
     const cache = await caches.open(CACHE_ESTATICO);
-    // Si un archivo falla no se cae toda la instalación
-    await Promise.all(CAPARAZON.map((url) =>
-      cache.add(url).catch(() => null)));
+    // Sin caché HTTP: al subir de versión tiene que traer el código nuevo.
+    // Si un archivo falla no se cae toda la instalación.
+    await Promise.all(CAPARAZON.map(async (url) => {
+      try {
+        const respuesta = await fetch(url, { cache: "no-store" });
+        if (respuesta && respuesta.ok) {
+          await cache.put(url, respuesta);
+        }
+      } catch (e) {
+        // Probamos con el resto del caparazón.
+      }
+    }));
     self.skipWaiting();
   })());
 });
@@ -67,11 +76,29 @@ async function calentarDatos() {
 self.addEventListener("activate", (evento) => {
   evento.waitUntil((async () => {
     const nombres = await caches.keys();
+    const habiaVersionAnterior = nombres.some(
+      (n) => n.startsWith("pesca-") && !n.startsWith(VERSION));
     await Promise.all(nombres
       .filter((n) => !n.startsWith(VERSION))
       .map((n) => caches.delete(n)));
     await self.clients.claim();
     await calentarDatos();
+
+    // La app vieja no sabe avisar que hay una versión nueva. Si venimos de
+    // otra versión, recargamos las pestañas abiertas para que no queden
+    // pegadas al HTML/JS anterior.
+    if (!habiaVersionAnterior ||
+        typeof self.clients.matchAll !== "function") return;
+    const ventanas = await self.clients.matchAll({ type: "window" });
+    await Promise.all(ventanas.map(async (ventana) => {
+      try {
+        if (typeof ventana.navigate === "function") {
+          await ventana.navigate(ventana.url);
+        }
+      } catch (e) {
+        // Si el navegador no deja, se recarga a mano.
+      }
+    }));
   })());
 });
 
@@ -117,7 +144,8 @@ async function datosDelTablero(peticion) {
   const cache = await caches.open(CACHE_DATOS);
   let respuesta = null;
   try {
-    respuesta = await fetch(peticion);
+    // Sin caché HTTP: el tablero se actualiza cada media hora.
+    respuesta = await fetch(peticion, { cache: "no-store" });
   } catch (e) {
     respuesta = null;
   }
@@ -135,10 +163,18 @@ async function datosDelTablero(peticion) {
 }
 
 async function navegacion(peticion) {
+  const cache = await caches.open(CACHE_ESTATICO);
   try {
-    return await fetch(peticion);
+    const respuesta = await fetch(peticion, { cache: "no-store" });
+    if (respuesta && respuesta.ok) {
+      const esNotas = new URL(peticion.url).pathname.endsWith("/notas.html");
+      cache.put(
+        BASE + (esNotas ? "notas.html" : "index.html"),
+        respuesta.clone()
+      ).catch(() => null);
+    }
+    return respuesta;
   } catch (e) {
-    const cache = await caches.open(CACHE_ESTATICO);
     const propia = await cache.match(peticion);
     if (propia) return propia;
     const esNotas = new URL(peticion.url).pathname.endsWith("/notas.html");
@@ -160,14 +196,17 @@ const CASCARA = [BASE + "app.js", BASE + "notas.js", BASE + "estilos.css",
 async function estatico(peticion) {
   const cache = await caches.open(CACHE_ESTATICO);
   const url = peticion.url;
+  const esCascara = CASCARA.includes(url) ||
+                    CASCARA.includes(url.split("?")[0]);
 
-  if (!CASCARA.includes(url)) {
+  if (!esCascara) {
     const guardado = await cache.match(peticion);
     if (guardado) return guardado;
   }
 
   try {
-    const respuesta = await fetch(peticion);
+    const respuesta = await fetch(
+      peticion, esCascara ? { cache: "no-store" } : {});
     if (respuesta && respuesta.ok) cache.put(peticion, respuesta.clone());
     return respuesta;
   } catch (e) {

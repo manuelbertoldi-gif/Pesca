@@ -18,6 +18,11 @@ const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const RUMBOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
                 "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
 
+// Se muestra en el pie y se compara con la versión publicada del service
+// worker. Si cambia el número, también hay que cambiar el ?v= del HTML.
+const VERSION_APP = 8;
+const FECHA_APP = "19/12/2026";
+
 const estado = {
   lugar: ORDEN[0],
   datos: null,
@@ -1568,11 +1573,86 @@ function prepararInstalacion() {
   });
 }
 
+let recargandoPorActualizacion = false;
+
+/* La app vieja no se entera sola de que hay una versión nueva. Cuando el
+   service worker nuevo toma el control, recargamos una sola vez. */
+function recargarPorActualizacion() {
+  if (recargandoPorActualizacion) return;
+  let ultima = 0;
+  try {
+    ultima = Number(sessionStorage.getItem("pesca.recarga-sw")) || 0;
+  } catch (e) {
+    // Sin sessionStorage recargamos igual.
+  }
+  if (Date.now() - ultima < 15000) return;
+  recargandoPorActualizacion = true;
+  try {
+    sessionStorage.setItem("pesca.recarga-sw", String(Date.now()));
+  } catch (e) {
+    // Seguimos con la recarga.
+  }
+  location.reload();
+}
+
 function registrarServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
-  });
+  const estabaControlada = !!navigator.serviceWorker.controller;
+  let registro = null;
+
+  const buscarActualizacion = () => {
+    if (registro) registro.update().catch(() => {});
+  };
+
+  const arrancar = async () => {
+    try {
+      registro = await navigator.serviceWorker.register("sw.js", {
+        scope: "./",
+        updateViaCache: "none",
+      });
+      buscarActualizacion();
+      setInterval(buscarActualizacion, 30 * 60 * 1000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) buscarActualizacion();
+      });
+      if (estabaControlada) {
+        navigator.serviceWorker.addEventListener(
+          "controllerchange", recargarPorActualizacion);
+      }
+    } catch (e) {
+      // Sin service worker la app sigue andando en línea.
+    }
+  };
+
+  if (document.readyState === "complete") arrancar();
+  else window.addEventListener("load", arrancar, { once: true });
+}
+
+/* Compara la versión local con la que está publicada en el service worker. */
+async function mostrarVersion() {
+  const salida = $("#version-app");
+  if (!salida) return;
+  const base = "Versión " + VERSION_APP + " · " + FECHA_APP;
+  salida.textContent = base;
+  try {
+    const respuesta = await fetch("sw.js?ver=" + Date.now(), {
+      cache: "no-store",
+    });
+    if (!respuesta.ok) return;
+    const texto = await respuesta.text();
+    const encontrada = texto.match(/const VERSION = "pesca-v(\d+)"/);
+    if (!encontrada) return;
+    const ultima = Number(encontrada[1]);
+    salida.classList.toggle("version-vieja", ultima > VERSION_APP);
+    salida.classList.toggle("version-al-dia", ultima === VERSION_APP);
+    if (ultima > VERSION_APP) {
+      salida.textContent = base + " · hay una nueva (v" + ultima + ")";
+    } else if (ultima === VERSION_APP) {
+      salida.textContent = base + " · al día";
+    }
+  } catch (e) {
+    // Sin red queda la versión local.
+  }
 }
 
 /* ---------------------------------------------------------- índice y arranque */
@@ -1631,6 +1711,7 @@ function iniciar() {
 
   prepararInstalacion();
   registrarServiceWorker();
+  mostrarVersion();
   marcarIndice();
 
   const detalles = document.querySelector(".plegable");

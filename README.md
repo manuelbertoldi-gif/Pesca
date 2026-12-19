@@ -59,6 +59,10 @@ El tablero es una **app web instalable** (PWA): se agrega a la pantalla de
 inicio, abre sin la barra del navegador y **funciona sin señal** con los
 últimos datos que bajó de los cuatro puntos.
 
+La app busca actualizaciones al abrir y cada media hora. Si hay una versión
+nueva, recarga la pestaña una vez para no quedarse con el código viejo; los
+datos del pique se actualizan aparte.
+
 **Android (Chrome):** abrí la dirección y tocá **Instalar** en la barra del
 tablero (o el menú ⋮ → «Instalar aplicación»).
 
@@ -100,6 +104,10 @@ Para que ande **en cualquier red, siempre, sin depender de tu Mac**, hay que
 publicarlo. El camino que no pide cuentas nuevas ni servidor es **GitHub
 Pages**: la app queda como sitio estático y una tarea automática de GitHub
 actualiza los datos de los cuatro puntos cada 30 minutos.
+
+Una vez publicado, la Mac puede estar apagada: la app la sirve GitHub y la
+tarea de GitHub actualiza los datos sola. La Mac solo hace falta si abrís la
+dirección local `http://192.168.x.x:8765`.
 
 ### Paso a paso (una sola vez)
 

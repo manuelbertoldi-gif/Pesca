@@ -757,6 +757,10 @@ def prueba_pwa():
              'id="agua"' in html and 'id="agua-tabla"' in html
              and 'id="nav-agua"' in html)
     chequear("el HTML tiene selector de especie", 'id="especie"' in html)
+    chequear("el HTML versiona los archivos de la app",
+             "app.js?v=8" in html and "estilos.css?v=8" in html)
+    chequear("el pie muestra la versión de la app",
+             'id="version-app"' in html and "Versión 8" in html)
 
     with open(os.path.join(web, "sw.js"), encoding="utf-8") as f:
         sw = f.read()
@@ -766,7 +770,9 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v7" in sw)
+    chequear("el service worker subió de versión", "pesca-v8" in sw)
+    chequear("el service worker recarga las pestañas al actualizar",
+             "clients.matchAll" in sw and "ventana.navigate" in sw)
 
 
 def prueba_mareas_guardadas():
@@ -850,7 +856,7 @@ def prueba_estatico():
                  'id="lista-notas"' in notas_html and
                  'id="volver"' in notas_html)
         chequear("la página de notas usa su propio script",
-                 'src="notas.js"' in notas_html)
+                 'src="notas.js' in notas_html)
 
     ruta_notas_js = os.path.join(web, "notas.js")
     chequear("existe notas.js", os.path.isfile(ruta_notas_js))
@@ -879,6 +885,10 @@ def prueba_estatico():
     chequear("la app lee el lugar de la URL", "?lugar=" in js)
     chequear("la app permite cambiar de especie en modo estático",
              "variantesEspecies" in js and "-especies.json" in js)
+    chequear("la app busca actualizaciones y recarga sola",
+             "updateViaCache" in js and "controllerchange" in js)
+    chequear("la app compara su versión con la publicada",
+             "VERSION_APP" in js and "mostrarVersion" in js)
     chequear("el simulador arranca con los pesos efectivos",
              "pesosEfectivos" in js and "pesos-preview" in js)
 

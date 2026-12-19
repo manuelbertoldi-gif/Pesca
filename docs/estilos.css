@@ -475,6 +475,10 @@ main {
 .pie { color: var(--tenue); font-size: .74rem; text-align: center;
        padding: 10px 0 30px; line-height: 1.7; }
 
+.version-app { margin: 2px 0 0; font-size: .7rem; letter-spacing: .02em; }
+.version-app.version-vieja { color: var(--naranja); }
+.version-app.version-al-dia { color: var(--verde); }
+
 /* ------------------------------------------------------------------ mobile */
 
 

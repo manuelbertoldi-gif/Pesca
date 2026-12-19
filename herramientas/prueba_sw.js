@@ -56,7 +56,10 @@ function nuevoEntorno(opciones = {}) {
     location: { origin: ORIGEN, href },
     addEventListener(tipo, fn) { manejadores[tipo] = fn; },
     skipWaiting: async () => {},
-    clients: { claim: async () => {} },
+    clients: {
+      claim: async () => {},
+      matchAll: async () => opciones.ventanas || [],
+    },
   };
 
   const contexto = {
@@ -320,6 +323,43 @@ async function main() {
     chequear("pidió el archivo dentro de la subcarpeta",
              pedidos.some((u) => u.indexOf("/Pesca/datos/berisso.json") !== -1),
              pedidos.join(","));
+  }
+
+  // 11. Al actualizar desde otra versión, recarga la pestaña abierta
+  {
+    const navegadas = [];
+    const entorno = nuevoEntorno({
+      red: async () => new Response("ok", { status: 200 }),
+      ventanas: [{
+        url: ORIGEN + "/Pesca/?lugar=hinojo",
+        navigate: async (url) => { navegadas.push(url); },
+      }],
+    });
+    entorno.almacenes.set("pesca-v7-estatico", new Map());
+    await disparar(entorno.manejadores, "install", {});
+    await disparar(entorno.manejadores, "activate", {});
+    chequear("al actualizar recarga la pestaña abierta",
+             navegadas.length === 1 &&
+             navegadas[0].indexOf("hinojo") !== -1,
+             navegadas.join(","));
+    chequear("al actualizar borra la caché anterior",
+             !entorno.almacenes.has("pesca-v7-estatico"));
+  }
+
+  // 12. En la primera instalación no hace falta recargar nada
+  {
+    const navegadas = [];
+    const { manejadores } = nuevoEntorno({
+      red: async () => new Response("ok", { status: 200 }),
+      ventanas: [{
+        url: ORIGEN + "/?lugar=hinojo",
+        navigate: async (url) => { navegadas.push(url); },
+      }],
+    });
+    await disparar(manejadores, "install", {});
+    await disparar(manejadores, "activate", {});
+    chequear("la primera instalación no recarga la pestaña",
+             navegadas.length === 0, navegadas.join(","));
   }
 
   console.log("");
