@@ -758,9 +758,9 @@ def prueba_pwa():
              and 'id="nav-agua"' in html)
     chequear("el HTML tiene selector de especie", 'id="especie"' in html)
     chequear("el HTML versiona los archivos de la app",
-             "app.js?v=8" in html and "estilos.css?v=8" in html)
+             "app.js?v=9" in html and "estilos.css?v=9" in html)
     chequear("el pie muestra la versión de la app",
-             'id="version-app"' in html and "Versión 8" in html)
+             'id="version-app"' in html and "Versión 9" in html)
 
     with open(os.path.join(web, "sw.js"), encoding="utf-8") as f:
         sw = f.read()
@@ -770,7 +770,7 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v8" in sw)
+    chequear("el service worker subió de versión", "pesca-v9" in sw)
     chequear("el service worker recarga las pestañas al actualizar",
              "clients.matchAll" in sw and "ventana.navigate" in sw)
 

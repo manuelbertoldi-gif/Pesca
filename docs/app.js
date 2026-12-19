@@ -20,7 +20,7 @@ const RUMBOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 // Se muestra en el pie y se compara con la versión publicada del service
 // worker. Si cambia el número, también hay que cambiar el ?v= del HTML.
-const VERSION_APP = 8;
+const VERSION_APP = 9;
 const FECHA_APP = "19/12/2026";
 
 const estado = {
@@ -1535,7 +1535,13 @@ function yaInstalada() {
 function prepararInstalacion() {
   const boton = $("#instalar");
   if (!boton) return;
-  if (yaInstalada()) return;
+  if (yaInstalada()) {
+    boton.classList.add("oculto");
+    return;
+  }
+  // El aviso automático de Chrome no siempre llega. Mostramos el botón
+  // igual para poder explicar cómo instalarla desde el menú.
+  boton.classList.remove("oculto");
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
@@ -1550,10 +1556,7 @@ function prepararInstalacion() {
   });
 
   // En iPhone no hay aviso automático: hay que explicarlo
-  if (esIOS()) {
-    boton.classList.remove("oculto");
-    boton.dataset.ios = "1";
-  }
+  if (esIOS()) boton.dataset.ios = "1";
 
   boton.addEventListener("click", async () => {
     if (instalacion) {
@@ -1569,7 +1572,8 @@ function prepararInstalacion() {
       avisar("En iPhone: tocá Compartir ↑ y después «Agregar a inicio»");
       return;
     }
-    avisar("Buscá «Instalar app» en el menú del navegador");
+    avisar("Abrí el menú del navegador (⋮) y elegí «Instalar app». " +
+           "Si ya hay un ícono viejo, quitalo primero.");
   });
 }
 
