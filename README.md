@@ -59,9 +59,10 @@ El tablero es una **app web instalable** (PWA): se agrega a la pantalla de
 inicio, abre sin la barra del navegador y **funciona sin señal** con los
 últimos datos que bajó de los cuatro puntos.
 
-La app busca actualizaciones al abrir y cada media hora. Si hay una versión
-nueva, recarga la pestaña una vez para no quedarse con el código viejo; los
-datos del pique se actualizan aparte.
+La app busca actualizaciones al abrir, al volver desde segundo plano y cada
+media hora. Si hay una versión nueva, recarga sola para no quedarse con el
+código viejo; los datos del pique también se refrescan al volver. Si el
+navegador se queda pegado, al pie está **Actualizar app** para forzarla.
 
 **Android (Chrome):** abrí la dirección y tocá **Instalar** en la barra del
 tablero (o el menú ⋮ → «Instalar aplicación»).

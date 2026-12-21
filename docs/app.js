@@ -20,8 +20,8 @@ const RUMBOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 // Se muestra en el pie y se compara con la versión publicada del service
 // worker. Si cambia el número, también hay que cambiar el ?v= del HTML.
-const VERSION_APP = 9;
-const FECHA_APP = "19/12/2026";
+const VERSION_APP = 10;
+const FECHA_APP = "21/12/2026";
 
 const estado = {
   lugar: ORDEN[0],
@@ -39,6 +39,9 @@ let pesosEfectivos = {};
 // Pique de todas las especies de un lugar, publicado para GitHub Pages.
 let variantesEspecies = null;
 let variantesLugar = null;
+
+// Cuándo se cargaron los datos por última vez, para refrescar al volver.
+let ultimaCargaDatos = 0;
 
 /* --------------------------------------------------------------- ayudas */
 
@@ -340,6 +343,7 @@ async function cargar(forzar) {
       estado.cargando = false;
       boton.disabled = false;
       boton.textContent = "Actualizar";
+      ultimaCargaDatos = Date.now();
     }
   }
 }
@@ -1633,6 +1637,78 @@ function registrarServiceWorker() {
 }
 
 /* Compara la versión local con la que está publicada en el service worker. */
+let actualizandoApp = false;
+
+function permitirActualizacionAutomatica() {
+  try {
+    const clave = "pesca.actualizacion-auto";
+    const ultima = Number(sessionStorage.getItem(clave)) || 0;
+    if (Date.now() - ultima < 5 * 60 * 1000) return false;
+    sessionStorage.setItem(clave, String(Date.now()));
+  } catch (e) {
+    // Sin sessionStorage seguimos; el chequeo de versión evita el bucle.
+  }
+  return true;
+}
+
+/* Actualización automática: recarga la app para que el service worker nuevo
+   sirva el HTML y el JavaScript publicados. El botón manual, en cambio, hace
+   una limpieza profunda: desregistra el service worker y borra las cachés.
+   Eso último solo se hace con internet comprobado, para no dejar la app sin
+   funcionamiento sin señal. */
+async function actualizarApp(automatico) {
+  if (actualizandoApp) return;
+  if (!navigator.onLine) {
+    if (!automatico) {
+      avisar("Necesitás internet para buscar la actualización.");
+    }
+    return;
+  }
+  const url = new URL(location.href);
+  url.searchParams.set("actualizar", String(Date.now()));
+  actualizandoApp = true;
+  const boton = $("#actualizar-app");
+  if (boton) {
+    boton.disabled = true;
+    boton.textContent = "Actualizando…";
+  }
+  if (automatico) {
+    location.replace(url.toString());
+    return;
+  }
+  // La limpieza profunda solo después de comprobar que hay red de verdad.
+  try {
+    const prueba = await fetch("index.html?ver=" + Date.now(), {
+      cache: "no-store",
+    });
+    if (!prueba.ok) throw new Error("HTTP " + prueba.status);
+  } catch (e) {
+    actualizandoApp = false;
+    if (boton) {
+      boton.disabled = false;
+      boton.textContent = "Actualizar app";
+    }
+    avisar("No pude conectar. Probá de nuevo cuando tengas internet.");
+    return;
+  }
+  try {
+    if ("serviceWorker" in navigator) {
+      const registros = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registros.map((registro) =>
+        registro.unregister().catch(() => false)));
+    }
+  } catch (e) {
+    // Aunque no se pueda desregistrar, probamos la recarga limpia.
+  }
+  try {
+    const claves = await caches.keys();
+    await Promise.all(claves.map((clave) => caches.delete(clave)));
+  } catch (e) {
+    // Sin Cache Storage la recarga igual sirve.
+  }
+  location.replace(url.toString());
+}
+
 async function mostrarVersion() {
   const salida = $("#version-app");
   if (!salida) return;
@@ -1650,7 +1726,12 @@ async function mostrarVersion() {
     salida.classList.toggle("version-vieja", ultima > VERSION_APP);
     salida.classList.toggle("version-al-dia", ultima === VERSION_APP);
     if (ultima > VERSION_APP) {
-      salida.textContent = base + " · hay una nueva (v" + ultima + ")";
+      if (navigator.onLine && permitirActualizacionAutomatica()) {
+        salida.textContent = base + " · actualizando a la v" + ultima + "…";
+        setTimeout(() => actualizarApp(true), 1200);
+      } else {
+        salida.textContent = base + " · hay una nueva (v" + ultima + ")";
+      }
     } else if (ultima === VERSION_APP) {
       salida.textContent = base + " · al día";
     }
@@ -1701,6 +1782,12 @@ function enlazarPestanas() {
   });
 }
 
+function refrescarDatosSiHaceFalta() {
+  if (document.hidden || estado.cargando) return;
+  if (Date.now() - ultimaCargaDatos < 60 * 1000) return;
+  cargar(false);
+}
+
 function iniciar() {
   estado.lugar = lugarDeUrl();
   estado.especie = leerEspecie(estado.lugar);
@@ -1712,11 +1799,32 @@ function iniciar() {
   $("#guardar-pesos").addEventListener("click", guardarPesos);
   $("#compartir").addEventListener("click", compartir);
   $("#especie").addEventListener("change", cambiarEspecie);
+  const botonActualizar = $("#actualizar-app");
+  if (botonActualizar) {
+    botonActualizar.addEventListener("click", () => actualizarApp(false));
+  }
 
   prepararInstalacion();
   registrarServiceWorker();
   mostrarVersion();
   marcarIndice();
+
+  // Al volver desde segundo plano, el temporizador puede haber quedado
+  // dormido: refrescamos datos y versión en ese momento.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    mostrarVersion();
+    refrescarDatosSiHaceFalta();
+  });
+  window.addEventListener("pageshow", (evento) => {
+    if (!evento.persisted) return;
+    mostrarVersion();
+    refrescarDatosSiHaceFalta();
+  });
+  window.addEventListener("online", () => {
+    mostrarVersion();
+    if (!estado.cargando) cargar(false);
+  });
 
   const detalles = document.querySelector(".plegable");
   if (detalles) {
@@ -1729,7 +1837,7 @@ function iniciar() {
   }
 
   cargar(false);
-  // Refresco suave cada 10 minutos (usa la caché del servidor).
+  // Refresco suave cada 10 minutos mientras la app está visible.
   setInterval(() => {
     if (!document.hidden && !estado.cargando) cargar(false);
   }, 10 * 60 * 1000);

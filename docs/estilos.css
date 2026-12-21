@@ -478,6 +478,12 @@ main {
 .version-app { margin: 2px 0 0; font-size: .7rem; letter-spacing: .02em; }
 .version-app.version-vieja { color: var(--naranja); }
 .version-app.version-al-dia { color: var(--verde); }
+.enlace-pie {
+  margin: 5px 0 0; padding: 0; border: 0; background: none;
+  color: var(--agua); font: inherit; font-size: .7rem;
+  text-decoration: underline; cursor: pointer;
+}
+.enlace-pie:hover { color: var(--verde); }
 
 /* ------------------------------------------------------------------ mobile */
 
