@@ -20,8 +20,12 @@ const RUMBOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 // Se muestra en el pie y se compara con la versión publicada del service
 // worker. Si cambia el número, también hay que cambiar el ?v= del HTML.
-const VERSION_APP = 10;
-const FECHA_APP = "21/12/2026";
+const VERSION_APP = 11;
+const FECHA_APP = "22/12/2026";
+
+// En GitHub Pages no existe /api/datos: pedir el JSON publicado directo
+// evita que el service worker responda con una copia vieja de la API.
+const ES_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 
 const estado = {
   lugar: ORDEN[0],
@@ -221,17 +225,23 @@ async function cambiarEspecie() {
 /* --------------------------------------------------------------- datos */
 
 async function pedirDatos(params, lugar) {
-  const qs = new URLSearchParams(params);
-  qs.set("lugar", lugar);
-  try {
-    const r = await fetch("api/datos?" + qs.toString(), { cache: "no-store" });
-    if (r.ok) return { datos: await r.json(), origen: "red" };
-    if (r.status !== 404) throw new Error("HTTP " + r.status);
-  } catch (e) {
-    // Sin servidor: probamos el archivo publicado por GitHub Pages.
+  if (!ES_GITHUB) {
+    const qs = new URLSearchParams(params);
+    qs.set("lugar", lugar);
+    try {
+      const r = await fetch("api/datos?" + qs.toString(),
+                            { cache: "no-store" });
+      if (r.ok) return { datos: await r.json(), origen: "red" };
+      if (r.status !== 404) throw new Error("HTTP " + r.status);
+    } catch (e) {
+      // Sin servidor: probamos el archivo publicado por GitHub Pages.
+    }
   }
-  const r = await fetch("datos/" + encodeURIComponent(lugar) + ".json",
-                        { cache: "no-store" });
+  // El ?v= cambia en cada pedido: saltea la caché de 10 minutos de GitHub
+  // Pages y la del service worker, que si no devolvía datos viejos.
+  const r = await fetch(
+    "datos/" + encodeURIComponent(lugar) + ".json?v=" + Date.now(),
+    { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   return { datos: await r.json(), origen: "github" };
 }
@@ -262,7 +272,8 @@ async function pedirVariantes(lugar) {
     return variantesEspecies;
   }
   const r = await fetch(
-    "datos/" + encodeURIComponent(lugar) + "-especies.json",
+    "datos/" + encodeURIComponent(lugar) + "-especies.json?v=" +
+    Date.now(),
     { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const datos = await r.json();
@@ -325,6 +336,9 @@ async function cargar(forzar) {
     await prepararEspecieEstatica(datos);
     if (token !== estado.token) return;
     aplicarDatos(datos, origen);
+    if (forzar) {
+      avisar("Datos actualizados · " + hhmm(datos.generado));
+    }
   } catch (e) {
     if (token !== estado.token) return;
     const guardado = leerUltimo(lugar);

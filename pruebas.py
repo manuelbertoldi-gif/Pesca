@@ -758,9 +758,9 @@ def prueba_pwa():
              and 'id="nav-agua"' in html)
     chequear("el HTML tiene selector de especie", 'id="especie"' in html)
     chequear("el HTML versiona los archivos de la app",
-             "app.js?v=10" in html and "estilos.css?v=10" in html)
+             "app.js?v=11" in html and "estilos.css?v=11" in html)
     chequear("el pie muestra la versión de la app",
-             'id="version-app"' in html and "Versión 10" in html)
+             'id="version-app"' in html and "Versión 11" in html)
     chequear("el pie ofrece actualizar la app",
              'id="actualizar-app"' in html and "Actualizar app" in html)
 
@@ -772,7 +772,9 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v10" in sw)
+    chequear("el service worker subió de versión", "pesca-v11" in sw)
+    chequear("el service worker guarda los datos sin el ?v=",
+             "claveDeDatos" in sw)
     chequear("el service worker recarga las pestañas al actualizar",
              "clients.matchAll" in sw and "ventana.navigate" in sw)
 
@@ -867,6 +869,8 @@ def prueba_estatico():
             notas_js = f.read()
         chequear("notas.js lee el lugar de la URL",
                  "?lugar=" in notas_js and "lugarDeUrl" in notas_js)
+        chequear("notas.js pide el JSON publicado sin caché",
+                 "ES_GITHUB" in notas_js and ".json?v=" in notas_js)
 
     chequear("la sección de cálculo muestra fórmula y simulador",
              all(x in html for x in (
@@ -887,6 +891,8 @@ def prueba_estatico():
     chequear("la app lee el lugar de la URL", "?lugar=" in js)
     chequear("la app permite cambiar de especie en modo estático",
              "variantesEspecies" in js and "-especies.json" in js)
+    chequear("la app pide el JSON publicado sin caché",
+             "ES_GITHUB" in js and ".json?v=" in js)
     chequear("la app busca actualizaciones y recarga sola",
              "updateViaCache" in js and "controllerchange" in js)
     chequear("la app compara su versión con la publicada",

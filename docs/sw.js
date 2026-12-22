@@ -6,7 +6,7 @@
    servido desde la raíz (servidor propio) o desde una subcarpeta
    (GitHub Pages: /Pesca/). */
 
-const VERSION = "pesca-v10";
+const VERSION = "pesca-v11";
 const CACHE_ESTATICO = VERSION + "-estatico";
 const CACHE_DATOS = VERSION + "-datos";
 
@@ -16,6 +16,17 @@ const BASE = new URL("./", self.location.href).href;
 const IDS = ["berisso", "gualeguaychu", "hinojo", "agustina"];
 const DATOS_ESTATICO = (id) => BASE + "datos/" + id + ".json";
 const DATOS_SERVIDOR = (id) => BASE + "api/datos?lugar=" + id;
+
+/* El archivo estático llega con ?v=... para saltear la caché. Guardamos
+   siempre bajo la URL sin query: así no se llena la caché de copias. */
+function claveDeDatos(peticion) {
+  const url = new URL(peticion.url);
+  if (/\/datos\/[^/]+\.json$/.test(url.pathname)) {
+    url.search = "";
+    return url.toString();
+  }
+  return peticion;
+}
 
 const CAPARAZON = [
   BASE,
@@ -151,7 +162,7 @@ async function datosDelTablero(peticion) {
   }
   // Sin servidor (GitHub Pages) el pedido a la API da 404.
   if (respuesta && respuesta.ok) {
-    cache.put(peticion, respuesta.clone());
+    cache.put(claveDeDatos(peticion), respuesta.clone());
     return respuesta;
   }
 

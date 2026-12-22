@@ -14,6 +14,8 @@ const LUGARES = {
   agustina: "Laguna Agustina",
 };
 
+const ES_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
+
 function esc(t) {
   return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -44,21 +46,21 @@ function lugarDeUrl() {
 }
 
 async function pedirDatos(id) {
-  const rutas = [
-    "api/datos?lugar=" + encodeURIComponent(id),
-    "datos/" + encodeURIComponent(id) + ".json",
-  ];
-  let ultimo = null;
-  for (const ruta of rutas) {
+  if (!ES_GITHUB) {
     try {
-      const r = await fetch(ruta, { cache: "no-store" });
+      const r = await fetch(
+        "api/datos?lugar=" + encodeURIComponent(id),
+        { cache: "no-store" });
       if (r.ok) return await r.json();
-      ultimo = new Error("HTTP " + r.status);
     } catch (e) {
-      ultimo = e;
+      // Sin servidor: probamos el archivo publicado por GitHub Pages.
     }
   }
-  throw ultimo || new Error("Sin datos");
+  const r = await fetch(
+    "datos/" + encodeURIComponent(id) + ".json?v=" + Date.now(),
+    { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return await r.json();
 }
 
 function pintar(d, id) {
