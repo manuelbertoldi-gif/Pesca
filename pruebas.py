@@ -758,11 +758,20 @@ def prueba_pwa():
              and 'id="nav-agua"' in html)
     chequear("el HTML tiene selector de especie", 'id="especie"' in html)
     chequear("el HTML versiona los archivos de la app",
-             "app.js?v=11" in html and "estilos.css?v=11" in html)
+             "app.js?v=12" in html and "estilos.css?v=12" in html)
     chequear("el pie muestra la versión de la app",
-             'id="version-app"' in html and "Versión 11" in html)
+             'id="version-app"' in html and "Versión 12" in html)
     chequear("el pie ofrece actualizar la app",
              'id="actualizar-app"' in html and "Actualizar app" in html)
+    chequear("la portada arranca solo con Ahora y Próximos días",
+             'id="ahora"' in html and 'id="dias"' in html
+             and 'class="tarjeta oculto" id="pique"' in html
+             and 'class="tarjeta oculto" id="pesos-seccion"' in html)
+    chequear("el HTML tiene el cálculo personal al lado del sistema",
+             'id="ahora-personal"' in html
+             and 'id="personal-puntaje"' in html)
+    chequear("el HTML tiene el botón Calcular",
+             'id="aplicar-pesos"' in html and ">Calcular<" in html)
 
     with open(os.path.join(web, "sw.js"), encoding="utf-8") as f:
         sw = f.read()
@@ -772,7 +781,7 @@ def prueba_pwa():
              "datos/" in sw and "api/datos" in sw)
     chequear("el service worker precarga los cuatro",
              all('"%s"' % lid in sw for lid in lugares.ORDEN))
-    chequear("el service worker subió de versión", "pesca-v11" in sw)
+    chequear("el service worker subió de versión", "pesca-v12" in sw)
     chequear("el service worker guarda los datos sin el ?v=",
              "claveDeDatos" in sw)
     chequear("el service worker recarga las pestañas al actualizar",
@@ -901,6 +910,12 @@ def prueba_estatico():
              "visibilitychange" in js and "refrescarDatosSiHaceFalta" in js)
     chequear("la app puede forzar la actualización",
              "actualizarApp" in js and "caches.delete" in js)
+    chequear("la app muestra una sección por pestaña",
+             "VISTAS" in js and "mostrarVista" in js)
+    chequear("la app calcula y guarda tu propio puntaje",
+             "calcularPuntajePersonal" in js
+             and "pesca.pesos-personales." in js
+             and "aplicar-pesos" in js)
     chequear("el simulador arranca con los pesos efectivos",
              "pesosEfectivos" in js and "pesos-preview" in js)
 

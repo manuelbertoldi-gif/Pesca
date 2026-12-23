@@ -20,8 +20,8 @@ const RUMBOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 // Se muestra en el pie y se compara con la versión publicada del service
 // worker. Si cambia el número, también hay que cambiar el ?v= del HTML.
-const VERSION_APP = 11;
-const FECHA_APP = "22/12/2026";
+const VERSION_APP = 12;
+const FECHA_APP = "23/12/2026";
 
 // En GitHub Pages no existe /api/datos: pedir el JSON publicado directo
 // evita que el service worker responda con una copia vieja de la API.
@@ -126,6 +126,34 @@ function marcarPestana(id) {
   });
 }
 
+/* La portada muestra solo Ahora y Próximos días. Las demás secciones se
+   encienden desde la pestaña de arriba, una por vez. */
+const VISTAS = {
+  "#ahora": ["ahora", "dias"],
+  "#dias": ["dias"],
+  "#clima": ["clima"],
+  "#pique": ["pique"],
+  "#guia": ["guia"],
+  "#agua": ["agua"],
+  "#luna": ["luna"],
+  "#pesos-seccion": ["pesos-seccion", "fuentes"],
+};
+
+function mostrarVista(hash, desplazar = false) {
+  const clave = VISTAS[hash] ? hash : "#ahora";
+  const visibles = VISTAS[clave];
+  document.querySelectorAll("main > section.tarjeta").forEach((seccion) => {
+    seccion.classList.toggle("oculto", !visibles.includes(seccion.id));
+  });
+  document.querySelectorAll(".indice a[href^='#']").forEach((a) => {
+    const activo = a.getAttribute("href") === clave;
+    a.classList.toggle("activo", activo);
+    if (activo) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  if (desplazar) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 function claveEspecie(id) { return "pesca.especie." + id; }
 
 function leerEspecie(id) {
@@ -146,6 +174,12 @@ function limpiarTablero() {
   $("#ahora-motivos").innerHTML = "";
   $("#ahora-mejor").innerHTML = "";
   $("#ahora-fichas").innerHTML = "";
+  $("#personal-puntaje").textContent = "--";
+  $("#personal-etiqueta").textContent = "Sin cálculo";
+  $("#personal-consejo").textContent =
+    "Entrá a Cálculo y tocá «Calcular».";
+  $("#personal-detalle").textContent = "";
+  $("#ahora-personal").classList.add("vacio");
   ["#dias-cards", "#tabla-dias", "#fichas-clima", "#tabla-horas", "#tira",
    "#ventanas", "#detalle-hora", "#agua-fichas", "#agua-grafico",
    "#agua-leyenda", "#agua-tabla", "#luna-dibujo", "#luna-datos",
@@ -175,7 +209,8 @@ function cambiarLugar(id, empujar = true) {
   variantesLugar = null;
   estado.token += 1; // descarta la respuesta que esté en camino
   if (empujar) {
-    history.pushState({ lugar: id }, "", "?lugar=" + encodeURIComponent(id));
+    history.pushState({ lugar: id }, "",
+      "?lugar=" + encodeURIComponent(id) + (location.hash || ""));
   }
   marcarPestana(id);
   limpiarTablero();
@@ -370,6 +405,7 @@ function render() {
   renderCabecera(d);
   renderCinta(d);
   renderAhora(d);
+  renderPersonal(d);
   renderClima(d);
   renderPique(d);
   renderGuia(d);
@@ -1289,16 +1325,130 @@ function renderEspecies(d) {
     : "";
 }
 
+/* El cálculo personal vive solo en este dispositivo: no pisa el del
+   sistema y se puede usar también en la versión publicada. */
+const CLAVE_PESOS_PERSONALES = "pesca.pesos-personales.";
+
+function leerPesosPersonales(lugar = estado.lugar) {
+  try {
+    const crudo = localStorage.getItem(CLAVE_PESOS_PERSONALES + lugar);
+    if (!crudo) return null;
+    const pesos = JSON.parse(crudo);
+    if (!pesos || typeof pesos !== "object" || Array.isArray(pesos)) {
+      return null;
+    }
+    return pesos;
+  } catch (e) {
+    return null;
+  }
+}
+
+function guardarPesosPersonales(pesos) {
+  try {
+    localStorage.setItem(CLAVE_PESOS_PERSONALES + estado.lugar,
+      JSON.stringify(pesos));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function etiquetaDePuntaje(p) {
+  if (p >= 78) return { etiqueta: "Muy bueno", consejo: "Andá seguro" };
+  if (p >= 64) return { etiqueta: "Bueno", consejo: "Vale la pena" };
+  if (p >= 50) return { etiqueta: "Regular", consejo: "Probá un rato" };
+  if (p >= 36) return { etiqueta: "Flojo", consejo: "Cuesta" };
+  return { etiqueta: "Malo", consejo: "Mejor quedarse" };
+}
+
+function calcularPuntajePersonal(d) {
+  const ahora = d && d.pique && d.pique.ahora;
+  const guardados = leerPesosPersonales();
+  if (!ahora || !guardados) return null;
+
+  const factores = ahora.factores || [];
+  const pesos = factores.map((factor) => {
+    const propio = Number(guardados[factor.clave]);
+    const peso = Number.isFinite(propio) && propio >= 0
+      ? propio : Number(factor.peso) || 0;
+    return { factor, peso };
+  });
+  const total = pesos.reduce((suma, x) => suma + x.peso, 0);
+  if (!(total > 0)) return null;
+
+  let suma = 0;
+  pesos.forEach(({ factor, peso }) => {
+    suma += 50 * (peso / total) * (Number(factor.valor) || 0);
+  });
+  const puntaje = Math.max(0, Math.min(100, Math.round(50 + suma)));
+  const escala = etiquetaDePuntaje(puntaje);
+  return {
+    puntaje,
+    etiqueta: escala.etiqueta,
+    consejo: escala.consejo,
+    cantidad: pesos.filter((x) => x.peso > 0).length,
+  };
+}
+
+function renderPersonal(d) {
+  const caja = $("#ahora-personal");
+  if (!caja) return;
+  const personal = calcularPuntajePersonal(d);
+  const circulo = $("#aro-personal-valor");
+
+  if (!personal) {
+    caja.classList.add("vacio");
+    $("#personal-puntaje").textContent = "--";
+    $("#personal-etiqueta").textContent = "Sin cálculo";
+    $("#personal-consejo").textContent =
+      "Entrá a Cálculo y tocá «Calcular».";
+    $("#personal-detalle").textContent = "";
+    if (circulo) {
+      circulo.style.stroke = "var(--tenue)";
+      circulo.style.strokeDashoffset = "327";
+    }
+    return;
+  }
+
+  caja.classList.remove("vacio");
+  $("#personal-puntaje").textContent = personal.puntaje;
+  $("#personal-etiqueta").textContent = personal.etiqueta;
+  $("#personal-consejo").textContent = personal.consejo;
+
+  const sistema = Number(d.pique.ahora.puntaje);
+  let detalle = "Con tus pesos · " + personal.cantidad + " factores";
+  if (Number.isFinite(sistema)) {
+    const diferencia = personal.puntaje - sistema;
+    detalle += diferencia === 0
+      ? " · igual al sistema"
+      : " · " + (diferencia > 0 ? "+" : "−") + Math.abs(diferencia) +
+        " pts vs. sistema";
+  }
+  $("#personal-detalle").textContent = detalle;
+
+  if (circulo) {
+    const vueltas = 327;
+    circulo.style.stroke = colorPuntaje(personal.puntaje);
+    circulo.style.strokeDashoffset =
+      vueltas - (vueltas * personal.puntaje / 100);
+  }
+}
+
 function renderPesos(d) {
   const ahora = d.pique.ahora || {};
   const guardados = d.pique.pesos || {};
+  const personales = leerPesosPersonales();
   const valores = {};
   (ahora.factores || []).forEach((f) => { valores[f.clave] = f; });
 
   const filas = (d.pique.factores || []).map((f) => {
     const actual = valores[f.clave] || {};
-    const peso = actual.peso != null
+    let peso = actual.peso != null
       ? Number(actual.peso) : Number(guardados[f.clave]) || 0;
+    if (personales && personales[f.clave] != null) {
+      const propio = Number(personales[f.clave]);
+      if (Number.isFinite(propio) && propio >= 0) peso = propio;
+    }
     return {
       clave: f.clave,
       nombre: actual.nombre || f.nombre,
@@ -1421,12 +1571,35 @@ function renderPesos(d) {
     };
   }
 
+  const aplicar = $("#aplicar-pesos");
+  if (aplicar) {
+    aplicar.onclick = () => {
+      const pesos = {};
+      let total = 0;
+      inputs.forEach((inp) => {
+        const valor = Math.max(0, Number(inp.value) || 0);
+        pesos[inp.dataset.clave] = valor;
+        total += valor;
+      });
+      if (total <= 0) {
+        avisar("Poné al menos un peso mayor que cero.");
+        return;
+      }
+      if (!guardarPesosPersonales(pesos)) {
+        avisar("No pude guardar tu cálculo en este dispositivo.");
+        return;
+      }
+      renderPersonal(estado.datos);
+      avisar("Listo: tu cálculo está en Ahora.");
+    };
+  }
+
   const fijo = !!d._estatico;
   const boton = $("#guardar-pesos");
   if (boton) {
     boton.disabled = fijo;
     boton.title = fijo
-      ? "En la versión publicada podés probar los pesos, pero no guardarlos"
+      ? "Guardar en el servidor solo funciona con el servidor local"
       : "";
   }
 
@@ -1790,9 +1963,26 @@ function enlazarPestanas() {
       cambiarLugar(a.dataset.lugar);
     });
   });
+  document.querySelectorAll(".indice a[href^='#']").forEach((a) => {
+    a.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ||
+          ev.button !== 0) return;
+      const hash = a.getAttribute("href");
+      if (!VISTAS[hash]) return;
+      ev.preventDefault();
+      if (location.hash !== hash) {
+        history.pushState({ vista: hash }, "", hash);
+      }
+      mostrarVista(hash, true);
+    });
+  });
   window.addEventListener("popstate", () => {
     const id = lugarDeUrl();
     if (id !== estado.lugar) cambiarLugar(id, false);
+    mostrarVista(location.hash || "#ahora", false);
+  });
+  window.addEventListener("hashchange", () => {
+    mostrarVista(location.hash || "#ahora", false);
   });
 }
 
@@ -1808,6 +1998,7 @@ function iniciar() {
   marcarPestana(estado.lugar);
   actualizarEnlaceNotas();
   enlazarPestanas();
+  mostrarVista(location.hash || "#ahora", false);
 
   $("#refrescar").addEventListener("click", () => cargar(true));
   $("#guardar-pesos").addEventListener("click", guardarPesos);
@@ -1821,7 +2012,6 @@ function iniciar() {
   prepararInstalacion();
   registrarServiceWorker();
   mostrarVersion();
-  marcarIndice();
 
   // Al volver desde segundo plano, el temporizador puede haber quedado
   // dormido: refrescamos datos y versión en ese momento.

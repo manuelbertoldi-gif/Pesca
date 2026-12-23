@@ -6,7 +6,7 @@
    servido desde la raíz (servidor propio) o desde una subcarpeta
    (GitHub Pages: /Pesca/). */
 
-const VERSION = "pesca-v11";
+const VERSION = "pesca-v12";
 const CACHE_ESTATICO = VERSION + "-estatico";
 const CACHE_DATOS = VERSION + "-datos";
 

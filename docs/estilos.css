@@ -134,9 +134,33 @@ main {
 
 /* -------------------------------------------------------------------- ahora */
 
-.ahora { display: grid; gap: 20px; }
+.ahora {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#ahora > .mejor-momento,
+#ahora > .ahora-fichas { grid-column: 1 / -1; }
 
 .ahora-veredicto { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+
+.ahora-personal {
+  border: 1px solid rgba(63, 184, 224, .22);
+  background: linear-gradient(180deg, rgba(63, 184, 224, .06),
+              rgba(63, 184, 224, .01));
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.ahora-personal.vacio {
+  border-style: dashed;
+  background: transparent;
+}
+
+.ahora-personal .aro { width: 112px; height: 112px; }
+.ahora-personal .ahora-texto p { font-size: .85rem; }
+.ahora-personal #personal-detalle { margin-top: 8px; }
 
 .aro { position: relative; width: 132px; height: 132px; flex: 0 0 auto; }
 .aro svg { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -172,6 +196,14 @@ main {
   display: grid; gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
+
+@media (max-width: 900px) {
+  .ahora { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* En Cálculo, las fuentes van después de la calculadora. */
+#pesos-seccion { order: 1; }
+#fuentes { order: 2; }
 
 .ficha {
   background: var(--panel-2); border: 1px solid var(--borde);

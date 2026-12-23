@@ -166,8 +166,9 @@ inicio*.
   publica un archivo `datos/<id>-especies.json` con el pique de todas sus
   especies. El selector de arriba lo usa y recuerda la última especie elegida.
   Si el archivo de variantes no está, la app avisa y deja la especie publicada.
-- **Los pesos del modelo no se pueden guardar** en la versión publicada (no hay
-  servidor que los reciba). Se cambian en el código o con el servidor local.
+- **Los pesos del modelo del servidor no se pueden guardar** en la versión
+  publicada (no hay servidor que los reciba). Pero tu **cálculo personal** sí
+  se puede guardar en este dispositivo desde **Cálculo** → **Calcular**.
 
 ### Mantenimiento: la tabla de mareas
 
@@ -197,18 +198,21 @@ y subir el cambio. Cubre unas cuatro semanas; si se vence, la marea pasa a
 
 | Bloque | Qué te dice |
 |---|---|
-| **Pique ahora** | Puntaje de 0 a 100 con un veredicto ("Malo" a "Muy bueno") y los dos motivos que más empujan para arriba y para abajo. Abajo, el mejor momento de la semana. |
+| **Pique ahora** | Puntaje de 0 a 100 con un veredicto ("Malo" a "Muy bueno") y los dos motivos que más empujan para arriba y para abajo. Al lado aparece **tu cálculo**, con tus propios pesos. Abajo, el mejor momento de la semana. |
 | **Próximos días** | Una tarjeta por día con el puntaje, la etiqueta y **su mejor ventana de cuatro horas**. El mejor día marcado con distintivo. Más abajo, la tabla con viento, lluvia, temperaturas y luna. Al día en curso solo le cuentan las horas que faltan. |
 | **Viento, lluvia y cielo** | Viento, ráfagas, dirección, lluvia y probabilidad, presión y su tendencia, nubosidad, temperatura del aire y del agua. Tabla hora por hora de las próximas 24 h. |
 | **Pique hora por hora** | Las 48 h que vienen en barras de color; tocás una hora y ves el desglose de los once factores. Abajo, las mejores ventanas de la semana. |
 | **El agua** | Cambia según el punto: en Berisso, **mareas y correntada**; en Gualeguaychú, **caudal del río**; en las lagunas, **nivel y batido**. Siempre con estado actual, gráfico y tabla de 7 días. |
 | **Guía de especies** | Cómo se comporta cada pez de ese punto: mejor época, horario, temperatura, turbidez y viento que prefiere, con una nota de conducta. |
 | **Luna** | Fase, porcentaje iluminado, edad, salida y puesta, tránsito, y los períodos solunares mayores y menores (los "horarios" clásicos de actividad). |
-| **Cómo se calcula** | Fórmula, valor y aporte de cada factor, y un simulador de pesos que recalcula el puntaje al instante. |
+| **Cómo se calcula** | Fórmula, valor y aporte de cada factor, y un simulador de pesos que recalcula el puntaje al instante. El botón **Calcular** guarda tu resultado en este dispositivo y lo muestra al lado del sistema en **Pique ahora**. |
 | **Notas** (pestaña) | Notas de pesca de la zona del punto, con medio y fecha, que abren la nota original. Se abren en una página aparte desde el índice; no ocupan una sección del tablero. |
 
 Las **notas** no van dentro del tablero: la pestaña **Notas** del índice abre
 `notas.html?lugar=<punto>` (también se puede enlazar directo).
+
+Al abrir, el tablero muestra solo **Ahora** y **Próximos días**. Las demás
+secciones se abren desde las pestañas de arriba.
 
 ---
 
@@ -314,8 +318,9 @@ pique = 50 + 50 · Σ (peso_i · valor_i)      →  0 a 100
 En el tablero, **Cómo se calcula el pique** muestra el valor actual de cada
 factor, su aporte en puntos y un simulador. Los pesos que se ven son los
 efectivos (ya incluyen el ajuste de la especie); al moverlos, el puntaje se
-recalcula al instante. En la versión publicada se puede probar, pero no
-guardar.
+recalcula al instante. En la versión publicada, **Calcular** guarda tus pesos
+en este dispositivo y muestra tu puntaje al lado del sistema. **Guardar en
+servidor** solo funciona con el servidor local.
 
 Los otros diez factores son comunes; el que describe el movimiento del agua
 cambia según el tipo de lugar:
@@ -373,7 +378,9 @@ tararira y dorado.
 se guardan **por punto** en `datos/pesos/<id>.json` y se recalculan al
 instante. Al guardar solo se guardan los que cambiaste; el resto sigue usando
 el ajuste de la especie. Si la experiencia de años dice otra cosa, se corrige
-ahí sin tocar el código. En GitHub Pages se pueden probar, pero no guardar.
+ahí sin tocar el código. En GitHub Pages, **Calcular** guarda tu cálculo
+personal solo en este dispositivo; **Guardar en servidor** queda para el
+servidor local.
 
 ---
 
